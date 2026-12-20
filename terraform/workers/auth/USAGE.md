@@ -123,6 +123,17 @@ curl -s -X POST https://dev-auth.0xhackerspace.workers.dev/refresh \
 }
 ```
 
+### 5. Trocar a Própria Senha
+
+```bash
+curl -s -X POST https://dev-auth.0xhackerspace.workers.dev/change-password \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"currentPassword": "senhaAtual123", "newPassword": "novaSenha456"}' | jq .
+```
+
+**Resposta:** `{ "success": true }`. Senha atual errada retorna `401 "Invalid credentials"`. Tokens emitidos antes da troca continuam válidos até expirar (sem revogação).
+
 ## Usando em Outros Workers
 
 ### Exemplo: Middleware de Autenticação

@@ -712,6 +712,7 @@ paths:
                       verify: "POST /verify"
                       refresh: "POST /refresh"
                       stats: "GET /stats (requires auth + auth:stats permission)"
+                      changePassword: "POST /change-password (requires auth)"
                     authentication: "JWT (Bearer token)"
                 api:
                   summary: api-worker
@@ -964,6 +965,58 @@ paths:
                 $ref: "#/components/schemas/AuthErrorResponse"
               example:
                 error: "Invalid or expired refresh token"
+  /change-password:
+    post:
+      operationId: postChangePassword
+      summary: Troca a senha do proprio usuario autenticado
+      description: >-
+        Requer JWT access token (refresh token e recusado). Sem permission dedicada:
+        o usuario e identificado pelo `sub` do token. Tokens emitidos antes da troca
+        continuam validos ate expirar (sem revogacao). Ver ADR 0027.
+      tags: [auth]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                currentPassword: { type: string }
+                newPassword: { type: string, minLength: 8 }
+              required: [currentPassword, newPassword]
+      responses:
+        "200":
+          description: Senha alterada.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean, example: true }
+        "400":
+          description: Corpo invalido, campos ausentes, `newPassword` curta (< 8) ou igual a atual.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthErrorResponse"
+              example:
+                error: "newPassword must be at least 8 characters"
+        "401":
+          description: Sem token, token invalido/refresh, senha atual errada, usuario inexistente ou inativo.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthErrorResponse"
+              example:
+                error: "Invalid credentials"
+        "500":
+          description: Sem binding `DB` ou falha no banco.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthErrorResponse"
   /stats:
     get:
       operationId: getStats

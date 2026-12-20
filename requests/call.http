@@ -41,6 +41,16 @@ Content-Type: application/json
 POST {{baseUrlAuth}}/logout
 Authorization: Bearer {{jwtToken}}
 
+### Change own password (any authenticated user, access token only; 401 "Invalid credentials" if currentPassword is wrong)
+POST {{baseUrlAuth}}/change-password
+Authorization: Bearer {{jwtToken}}
+Content-Type: application/json
+
+{
+  "currentPassword": "password123",
+  "newPassword": "new-password-456"
+}
+
 ### Get aggregate user stats (requires auth:stats permission, Admin only)
 GET {{baseUrlAuth}}/stats
 Authorization: Bearer {{jwtToken}}

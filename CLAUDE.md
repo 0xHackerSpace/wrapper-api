@@ -192,6 +192,7 @@ Decisões arquiteturais documentadas em `docs/decisions/`:
 - **0024**: Tool `find_node` (grafo) para agents no `ai-worker` (busca exata type+label via novo Service Binding `GRAPH_WORKER`, campo `graph_id` no agent, `actorSub` = usuário real da sessão)
 - **0025**: Teams de agents no `ai-worker` (D1 `dev-agents`, endpoints `/v1/teams/*`, `ai:teams` permission, 3 modos de orquestração — `pipeline`/`debate`/`orchestrator` — e `team_id` opcional em `POST /v1/sessions`, mutuamente exclusivo com `agent_id`, referência viva sem snapshot)
 - **0026**: Huggingface Worker — worker novo e stateless, proxy autenticado para a API de Inference Providers da Hugging Face (`router.huggingface.co`), 19 rotas/19 tasks, multi-provider, permission dedicada `huggingface:use`, secret `HF_TOKEN` escopado só a este worker (diferente do `JWT_SECRET` global)
+- **0027**: Troca de senha do próprio usuário no `auth-worker` (`POST /change-password`, sem permission nova, `401` genérico "Invalid credentials", sem revogação de tokens emitidos, recuperação por e-mail fora de escopo)
 
 Ler antes de propor mudanças significativas em arquitetura.
 
