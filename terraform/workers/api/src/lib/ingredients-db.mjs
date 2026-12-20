@@ -1,13 +1,18 @@
+// D1 stores is_enabled as 0/1; the API exposes a JSON boolean.
+function toIngredient(row) {
+  return { ...row, is_enabled: !!row.is_enabled };
+}
+
 export async function getAllIngredients(db) {
   if (!db) {
     throw new Error("Database not configured");
   }
 
   const results = await db
-    .prepare("SELECT id, nome, slug, type, reference, url, permissions, created_at, updated_at FROM ingredients ORDER BY nome")
+    .prepare("SELECT id, nome, slug, type, reference, url, permissions, is_enabled, created_at, updated_at FROM ingredients ORDER BY nome")
     .all();
 
-  return results.results || [];
+  return (results.results || []).map(toIngredient);
 }
 
 export async function getIngredientById(db, id) {
@@ -16,11 +21,11 @@ export async function getIngredientById(db, id) {
   }
 
   const result = await db
-    .prepare("SELECT id, nome, slug, type, reference, url, permissions, created_at, updated_at FROM ingredients WHERE id = ?")
+    .prepare("SELECT id, nome, slug, type, reference, url, permissions, is_enabled, created_at, updated_at FROM ingredients WHERE id = ?")
     .bind(id)
     .first();
 
-  return result || null;
+  return result ? toIngredient(result) : null;
 }
 
 export async function getIngredientBySlug(db, slug) {
@@ -29,14 +34,14 @@ export async function getIngredientBySlug(db, slug) {
   }
 
   const result = await db
-    .prepare("SELECT id, nome, slug, type, reference, url, permissions, created_at, updated_at FROM ingredients WHERE slug = ?")
+    .prepare("SELECT id, nome, slug, type, reference, url, permissions, is_enabled, created_at, updated_at FROM ingredients WHERE slug = ?")
     .bind(slug)
     .first();
 
-  return result || null;
+  return result ? toIngredient(result) : null;
 }
 
-export async function createIngredient(db, { id, nome, slug, type, reference, url, permissions }) {
+export async function createIngredient(db, { id, nome, slug, type, reference, url, permissions, is_enabled }) {
   if (!db) {
     throw new Error("Database not configured");
   }
@@ -46,11 +51,16 @@ export async function createIngredient(db, { id, nome, slug, type, reference, ur
     throw new Error("Ingredient with this slug already exists");
   }
 
+  const columns = ["id", "nome", "slug", "type", "reference", "url", "permissions"];
+  const values = [id, nome, slug, type, reference || null, url || null, permissions || null];
+  if (is_enabled !== undefined) {
+    columns.push("is_enabled");
+    values.push(is_enabled ? 1 : 0);
+  }
+
   const result = await db
-    .prepare(
-      "INSERT INTO ingredients (id, nome, slug, type, reference, url, permissions) VALUES (?, ?, ?, ?, ?, ?, ?)"
-    )
-    .bind(id, nome, slug, type, reference || null, url || null, permissions || null)
+    .prepare(`INSERT INTO ingredients (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`)
+    .bind(...values)
     .run();
 
   if (!result.success) {
@@ -60,7 +70,7 @@ export async function createIngredient(db, { id, nome, slug, type, reference, ur
   return getIngredientById(db, id);
 }
 
-export async function updateIngredient(db, id, { nome, slug, type, reference, url, permissions }) {
+export async function updateIngredient(db, id, { nome, slug, type, reference, url, permissions, is_enabled }) {
   if (!db) {
     throw new Error("Database not configured");
   }
@@ -103,6 +113,11 @@ export async function updateIngredient(db, id, { nome, slug, type, reference, ur
   if (permissions !== undefined) {
     updates.push("permissions = ?");
     values.push(permissions);
+  }
+
+  if (is_enabled !== undefined) {
+    updates.push("is_enabled = ?");
+    values.push(is_enabled ? 1 : 0);
   }
 
   if (updates.length === 0) {

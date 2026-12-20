@@ -50,7 +50,7 @@ O projeto implementa autenticação JWT e controle de acesso baseado em papéis 
 Conforme [ADR 0004](decisions/0004-d1-multiple-databases.md), usamos múltiplos D1s separados por domínio:
 
 - **dev-auth**: Usuários, logs, profiles, permissões (5 migrations)
-- **dev-ingredient**: Ingredientes (1 migration)
+- **dev-ingredient**: Ingredientes (3 migrations: schema `0006`, coluna `is_enabled` `0028` e seed `0027` das páginas do navbar do wrapper: `type = "page"`, e `type = "micro"` com prefixo `micro-` para os micro components federados; ordem na lista do tfvars é `0006, 0028, 0027`, ver [ADR 0028](decisions/0028-ingredients-is-enabled-migration-order.md))
 - **dev-graph**: Nodes e edges do grafo de conhecimento (1 migration)
 - **dev-chat**: Sessões, mensagens e ACL de acesso de chat, exclusivo do `ai-worker` (3 migrations, ver [ADR 0019](decisions/0019-ai-worker-chat-sessions.md), [ADR 0020](decisions/0020-chat-session-sharing-and-pagination.md) e [ADR 0022](decisions/0022-agent-registration.md))
 - **dev-agents**: Agents (configuração de IA reutilizável) e ACL de acesso, exclusivo do `ai-worker` (1 migration, ver [ADR 0022](decisions/0022-agent-registration.md))
@@ -64,8 +64,8 @@ Conforme [ADR 0006](decisions/0006-ingredients-crud-api.md), ingredientes são g
 ```
 GET    /ingredients                       - Listar todos
 GET    /ingredients/:id                   - Obter um
-POST   /ingredients                       - Criar (requer: nome, slug, type)
-PUT    /ingredients/:id                   - Atualizar
+POST   /ingredients                       - Criar (requer: nome, slug, type; opcional: is_enabled boolean, default true)
+PUT    /ingredients/:id                   - Atualizar (aceita is_enabled boolean)
 DELETE /ingredients/:id                   - Deletar
 GET    /ingredients/:id/recommendations?relation=&indirect=&maxDepth= - Ingredientes relacionados via grafo de conhecimento
 ```

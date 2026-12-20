@@ -172,10 +172,14 @@ async function handleCreateIngredient(request, env, ctx) {
 
   try {
     const body = await request.json();
-    const { nome, slug, type, reference, url, permissions } = body;
+    const { nome, slug, type, reference, url, permissions, is_enabled } = body;
 
     if (!nome || !slug || !type) {
       return json({ error: "Missing required fields: nome, slug, type" }, 400);
+    }
+
+    if (is_enabled !== undefined && typeof is_enabled !== "boolean") {
+      return json({ error: "is_enabled must be a boolean" }, 400);
     }
 
     const id = crypto.randomUUID();
@@ -187,6 +191,7 @@ async function handleCreateIngredient(request, env, ctx) {
       reference: reference || null,
       url: url || null,
       permissions: permissions || null,
+      is_enabled,
     });
 
     syncIngredientCreated(env, ctx, ingredient);
@@ -213,7 +218,11 @@ async function handleUpdateIngredient(request, env, ctx, ingredientId) {
 
   try {
     const body = await request.json();
-    const { nome, slug, type, reference, url, permissions } = body;
+    const { nome, slug, type, reference, url, permissions, is_enabled } = body;
+
+    if (is_enabled !== undefined && typeof is_enabled !== "boolean") {
+      return json({ error: "is_enabled must be a boolean" }, 400);
+    }
 
     const before = await getIngredientById(env.INGREDIENTS_DB, ingredientId);
 
@@ -224,6 +233,7 @@ async function handleUpdateIngredient(request, env, ctx, ingredientId) {
       reference,
       url,
       permissions,
+      is_enabled,
     });
 
     syncIngredientUpdated(env, ctx, before, ingredient);

@@ -118,11 +118,14 @@ components:
         permissions:
           type: string
           nullable: true
+        is_enabled:
+          type: boolean
+          description: Ingrediente habilitado (default true). GET /ingredients lista todos, sem filtro.
         created_at:
           type: string
         updated_at:
           type: string
-      required: [id, nome, slug, type]
+      required: [id, nome, slug, type, is_enabled]
     IngredientInput:
       type: object
       properties:
@@ -138,6 +141,9 @@ components:
           type: string
         permissions:
           type: string
+        is_enabled:
+          type: boolean
+          description: Opcional; default true no POST. Valor nao-booleano retorna 400 "is_enabled must be a boolean".
       required: [nome, slug, type]
     IngredientUpdateInput:
       type: object
@@ -155,6 +161,9 @@ components:
           type: string
         permissions:
           type: string
+        is_enabled:
+          type: boolean
+          description: Opcional; default true no POST. Valor nao-booleano retorna 400 "is_enabled must be a boolean".
     ChatSession:
       type: object
       properties:

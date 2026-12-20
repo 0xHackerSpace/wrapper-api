@@ -85,7 +85,8 @@ Authorization: Bearer {{jwtToken}}
   "type": "tempero",
   "reference": "https://en.wikipedia.org/wiki/Garlic",
   "url": "https://example.com/alho",
-  "permissions": "public"
+  "permissions": "public",
+  "is_enabled": true
 }
 
 ### Create ingredient (minimal - required fields only)
@@ -106,7 +107,8 @@ Authorization: Bearer {{jwtToken}}
 
 {
   "nome": "Alho fresco",
-  "reference": "https://pt.wikipedia.org/wiki/Alho"
+  "reference": "https://pt.wikipedia.org/wiki/Alho",
+  "is_enabled": false
 }
 
 ### Delete ingredient
