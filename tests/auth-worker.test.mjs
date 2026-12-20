@@ -21,6 +21,9 @@ function createAuthDB({ users = [], permissionsByUser = {}, profilesByUser = {} 
         if (sql.includes("FROM users WHERE username = ?")) {
           return usersTable.find((u) => u.username === boundArgs[0]) || null;
         }
+        if (sql.includes("FROM users WHERE id = ?")) {
+          return usersTable.find((u) => u.id === boundArgs[0]) || null;
+        }
         if (sql.includes("COUNT(*) as total")) {
           return {
             total: usersTable.length,
@@ -42,6 +45,12 @@ function createAuthDB({ users = [], permissionsByUser = {}, profilesByUser = {} 
         if (sql.startsWith("INSERT INTO users")) {
           const [id, username, email, password_hash, first_name, last_name] = boundArgs;
           usersTable.push({ id, username, email, password_hash, first_name, last_name, status: "active" });
+          return { success: true };
+        }
+        if (sql.startsWith("UPDATE users SET password_hash")) {
+          const [password_hash, id] = boundArgs;
+          const user = usersTable.find((u) => u.id === id);
+          if (user) user.password_hash = password_hash;
           return { success: true };
         }
         // UPDATE users (last login) and INSERT INTO auth_logs are logging side effects
@@ -325,4 +334,104 @@ test("normal responses include the Access-Control-Allow-Origin header", async ()
   const { headers } = await get("/health");
 
   assert.equal(headers.get("access-control-allow-origin"), "*");
+});
+
+const accessPayload = { sub: "user-1", username: "ianoliv", type: "access", permissions: [], profiles: [] };
+
+async function changePasswordHarness(userOverrides = {}) {
+  const user = await seededUser(userOverrides);
+  const h = harness({ DB: createAuthDB({ users: [user] }) });
+  return { ...h, headers: await authHeader(accessPayload) };
+}
+
+test("POST /change-password updates the hash: new password logs in, old one fails", async () => {
+  const { post, db, headers } = await changePasswordHarness();
+  const oldHash = db._users[0].password_hash;
+
+  const { status, body } = await post(
+    "/change-password",
+    { currentPassword: "password123", newPassword: "new-password-456" },
+    headers
+  );
+
+  assert.equal(status, 200);
+  assert.deepEqual(body, { success: true });
+  assert.notEqual(db._users[0].password_hash, oldHash);
+  assert.ok(db._users[0].password_hash.startsWith("pbkdf2:sha256:"));
+  assert.ok(db._authLogs.some((args) => args[2] === "change_password" && args[5] === "success"));
+
+  assert.equal((await post("/login", { username: "ianoliv", password: "new-password-456" })).status, 200);
+  assert.equal((await post("/login", { username: "ianoliv", password: "password123" })).status, 401);
+});
+
+test("POST /change-password requires a valid access token", async () => {
+  const { post } = await changePasswordHarness();
+  const body = { currentPassword: "password123", newPassword: "new-password-456" };
+
+  assert.equal((await post("/change-password", body)).status, 401);
+  assert.equal((await post("/change-password", body, { authorization: "Bearer invalid" })).status, 401);
+
+  const refresh = await authHeader({ ...accessPayload, type: "refresh" });
+  assert.equal((await post("/change-password", body, refresh)).status, 401);
+});
+
+test("POST /change-password rejects a wrong current password and logs the failure", async () => {
+  const { post, db, headers } = await changePasswordHarness();
+  const oldHash = db._users[0].password_hash;
+
+  const { status, body } = await post(
+    "/change-password",
+    { currentPassword: "wrong-password", newPassword: "new-password-456" },
+    headers
+  );
+
+  assert.equal(status, 401);
+  assert.equal(body.error, "Invalid credentials");
+  assert.equal(db._users[0].password_hash, oldHash);
+  assert.ok(db._authLogs.some((args) => args[2] === "change_password" && args[5] === "failed"));
+});
+
+test("POST /change-password returns the same generic 401 for unknown or inactive users", async () => {
+  const body = { currentPassword: "password123", newPassword: "new-password-456" };
+
+  const unknown = await changePasswordHarness({ id: "someone-else" });
+  const unknownRes = await unknown.post("/change-password", body, unknown.headers);
+  assert.equal(unknownRes.status, 401);
+  assert.equal(unknownRes.body.error, "Invalid credentials");
+
+  const inactive = await changePasswordHarness({ status: "suspended" });
+  const inactiveRes = await inactive.post("/change-password", body, inactive.headers);
+  assert.equal(inactiveRes.status, 401);
+  assert.equal(inactiveRes.body.error, "Invalid credentials");
+});
+
+test("POST /change-password validates the request body", async () => {
+  const { post, call, headers } = await changePasswordHarness();
+
+  const invalidJson = await call("/change-password", { method: "POST", body: "{not json", headers });
+  assert.equal(invalidJson.status, 400);
+
+  assert.equal((await post("/change-password", { newPassword: "new-password-456" }, headers)).status, 400);
+  assert.equal((await post("/change-password", { currentPassword: "password123" }, headers)).status, 400);
+  assert.equal(
+    (await post("/change-password", { currentPassword: 123, newPassword: "new-password-456" }, headers)).status,
+    400
+  );
+  assert.equal((await post("/change-password", null, headers)).status, 400);
+
+  const short = await post("/change-password", { currentPassword: "password123", newPassword: "short" }, headers);
+  assert.equal(short.status, 400);
+  assert.match(short.body.error, /at least 8/);
+
+  const same = await post("/change-password", { currentPassword: "password123", newPassword: "password123" }, headers);
+  assert.equal(same.status, 400);
+  assert.match(same.body.error, /different/);
+});
+
+test("POST /change-password rejects other methods", async () => {
+  const { get, headers } = await changePasswordHarness();
+  const { status, body } = await get("/change-password", headers);
+
+  assert.equal(status, 400);
+  assert.match(body.error, /Method not allowed/);
 });

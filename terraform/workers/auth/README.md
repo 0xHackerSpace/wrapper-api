@@ -120,6 +120,24 @@ curl -X POST https://dev-auth.0xhackerspace.workers.dev/refresh \
 }
 ```
 
+### POST /change-password
+Troca a senha do próprio usuário autenticado (access token; refresh token é recusado). Não exige permission. Tokens emitidos antes da troca continuam válidos até expirar. Ver [ADR 0027](../../../docs/decisions/0027-auth-change-password.md).
+
+**Request:**
+```bash
+curl -X POST https://dev-auth.0xhackerspace.workers.dev/change-password \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"currentPassword": "senhaAtual123", "newPassword": "novaSenha456"}'
+```
+
+**Response:**
+```json
+{ "success": true }
+```
+
+Erros: `400` (campos ausentes, `newPassword` < 8 caracteres ou igual à atual), `401` (token ausente/inválido, ou `"Invalid credentials"` para senha atual errada).
+
 ## Tempos de Expiração
 
 - **Access Token**: 3600 segundos (1 hora)

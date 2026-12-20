@@ -1,8 +1,8 @@
 import { generateToken, verifyToken } from "./lib/jwt.mjs";
 import { json, error, unauthorized, badRequest, notFound, internalError, CORS_HEADERS } from "./lib/response.mjs";
-import { getUserByUsername, updateLastLogin, logAuthAttempt, createUser, getUserPermissions, getUserProfiles } from "./lib/db.mjs";
-import { verifyPassword, hashPassword, generateRandomId } from "./lib/password.mjs";
-import { requirePermission, AuthError } from "./lib/auth.mjs";
+import { getUserByUsername, getUserById, updatePasswordHash, updateLastLogin, logAuthAttempt, createUser, getUserPermissions, getUserProfiles } from "./lib/db.mjs";
+import { verifyPassword, hashPassword, generateRandomId, MIN_PASSWORD_LENGTH } from "./lib/password.mjs";
+import { requireAuth, requirePermission, AuthError } from "./lib/auth.mjs";
 
 export default {
   async fetch(request, env, ctx) {
@@ -45,6 +45,10 @@ export default {
           if (request.method !== "GET") return badRequest("Method not allowed");
           return await handleStats(request, env);
 
+        case "/change-password":
+          if (request.method !== "POST") return badRequest("Method not allowed");
+          return await handleChangePassword(request, env);
+
         default:
           return notFound();
       }
@@ -74,6 +78,7 @@ function handleInfo(env) {
       verify: "POST /verify",
       refresh: "POST /refresh",
       stats: "GET /stats (requires auth + auth:stats permission)",
+      changePassword: "POST /change-password (requires auth)",
     },
     authentication: "JWT (Bearer token)",
   });
@@ -210,8 +215,8 @@ async function handleSignup(request, env) {
       return badRequest("username must be at least 3 characters");
     }
 
-    if (password.length < 8) {
-      return badRequest("password must be at least 8 characters");
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      return badRequest(`password must be at least ${MIN_PASSWORD_LENGTH} characters`);
     }
 
     if (!email.includes("@")) {
@@ -364,4 +369,62 @@ async function handleStats(request, env) {
       database: "D1",
     });
   }
+}
+
+async function handleChangePassword(request, env) {
+  const payload = await requireAuth(request, env);
+
+  if (payload.type !== "access") {
+    throw new AuthError(401, "Invalid or expired token");
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return badRequest("Invalid request body");
+  }
+
+  const { currentPassword, newPassword } = body || {};
+
+  if (typeof currentPassword !== "string" || typeof newPassword !== "string" || !currentPassword || !newPassword) {
+    return badRequest("currentPassword and newPassword are required");
+  }
+
+  if (newPassword.length < MIN_PASSWORD_LENGTH) {
+    return badRequest(`newPassword must be at least ${MIN_PASSWORD_LENGTH} characters`);
+  }
+
+  if (newPassword === currentPassword) {
+    return badRequest("newPassword must be different from currentPassword");
+  }
+
+  if (!env.DB) {
+    return internalError("Password change requires database connection");
+  }
+
+  const logContext = {
+    userId: payload.sub,
+    action: "change_password",
+    ipAddress: request.headers.get("cf-connecting-ip"),
+    userAgent: request.headers.get("user-agent"),
+  };
+
+  try {
+    const user = await getUserById(env.DB, payload.sub);
+
+    // Same 401 for missing/inactive user and wrong password: do not leak account existence
+    if (!user || user.status !== "active" || !(await verifyPassword(currentPassword, user.password_hash))) {
+      await logAuthAttempt(env.DB, { ...logContext, userId: user?.id, status: "failed" });
+      return unauthorized("Invalid credentials");
+    }
+
+    await updatePasswordHash(env.DB, user.id, await hashPassword(newPassword));
+    await logAuthAttempt(env.DB, { ...logContext, status: "success" });
+  } catch (dbError) {
+    console.error("Database error:", dbError);
+    return internalError("Authentication service temporarily unavailable");
+  }
+
+  return json({ success: true });
 }

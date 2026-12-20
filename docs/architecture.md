@@ -33,7 +33,7 @@ O projeto implementa autenticação JWT e controle de acesso baseado em papéis 
 
 **Recursos e Ações:**
 - `user`, `profile`, `permission`: CRUD completo
-- `auth`: login, logout, stats (`GET /stats` do auth-worker requer `auth:stats`, ver [ADR 0014](decisions/0014-ai-chat-and-auth-stats-permission-enforcement.md))
+- `auth`: login, logout, change-password (`POST /change-password`, JWT access token do próprio usuário, sem permission dedicada, ver [ADR 0027](decisions/0027-auth-change-password.md)), stats (`GET /stats` do auth-worker requer `auth:stats`, ver [ADR 0014](decisions/0014-ai-chat-and-auth-stats-permission-enforcement.md))
 - `api`: access
 - `rag`: ingest, query
 - `ai`: chat (`POST /v1/chat/completions` requer `ai:chat`, ver [ADR 0014](decisions/0014-ai-chat-and-auth-stats-permission-enforcement.md))
