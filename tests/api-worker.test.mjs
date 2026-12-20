@@ -406,7 +406,7 @@ test("OPTIONS preflight requests return 204 with CORS headers", async () => {
   assert.equal(status, 204);
   assert.equal(body, null);
   assert.equal(headers.get("access-control-allow-origin"), "*");
-  assert.equal(headers.get("access-control-allow-methods"), "GET, POST, OPTIONS");
+  assert.equal(headers.get("access-control-allow-methods"), "GET, POST, PUT, DELETE, OPTIONS");
   assert.equal(headers.get("access-control-allow-headers"), "Content-Type, Authorization");
 });
 
