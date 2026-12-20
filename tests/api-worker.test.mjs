@@ -6,7 +6,8 @@ import worker from "../terraform/workers/api/src/index.mjs";
 import { generateToken } from "../terraform/workers/api/src/lib/jwt.mjs";
 
 function createIngredientsDB(seed = []) {
-  const rows = [...seed];
+  // Mirrors the column default (is_enabled INTEGER NOT NULL DEFAULT 1).
+  const rows = seed.map((r) => ({ is_enabled: 1, ...r }));
 
   function makeStatement(sql) {
     let boundArgs = [];
@@ -38,9 +39,9 @@ function createIngredientsDB(seed = []) {
       },
       async run() {
         if (sql.startsWith("INSERT INTO ingredients")) {
-          const [id, nome, slug, type, reference, url, permissions] = boundArgs;
+          const cols = sql.match(/\(([^)]+)\) VALUES/)[1].split(",").map((c) => c.trim());
           const now = new Date().toISOString();
-          rows.push({ id, nome, slug, type, reference, url, permissions, created_at: now, updated_at: now });
+          rows.push({ is_enabled: 1, ...Object.fromEntries(cols.map((c, i) => [c, boundArgs[i]])), created_at: now, updated_at: now });
           return { success: true };
         }
         if (sql.startsWith("UPDATE ingredients")) {
@@ -296,6 +297,40 @@ test("GET /ingredients lists all ingredients ordered by nome", async () => {
   assert.equal(body.count, 2);
   assert.equal(body.data[0].nome, "Alho");
   assert.equal(body.data[1].nome, "Cebola");
+});
+
+test("is_enabled: create defaults to true, accepts false, rejects non-boolean", async () => {
+  const { post } = harness({ INGREDIENTS_DB: createIngredientsDB() });
+  const headers = await authHeader();
+
+  const a = await post("/ingredients", { nome: "Alho", slug: "alho", type: "tempero" }, headers);
+  assert.equal(a.body.data.is_enabled, true);
+  const b = await post("/ingredients", { nome: "Cebola", slug: "cebola", type: "vegetal", is_enabled: false }, headers);
+  assert.equal(b.status, 201);
+  assert.equal(b.body.data.is_enabled, false);
+  const c = await post("/ingredients", { nome: "X", slug: "x", type: "t", is_enabled: "yes" }, headers);
+  assert.equal(c.status, 400);
+  assert.equal(c.body.error, "is_enabled must be a boolean");
+});
+
+test("is_enabled: update toggles, rejects non-boolean, list returns booleans", async () => {
+  const { get, put } = harness({
+    INGREDIENTS_DB: createIngredientsDB([
+      { id: "1", nome: "Alho", slug: "alho", type: "tempero", reference: null, url: null, permissions: null },
+      { id: "2", nome: "Cebola", slug: "cebola", type: "vegetal", reference: null, url: null, permissions: null, is_enabled: 0 },
+    ]),
+  });
+  const headers = await authHeader();
+
+  const list = await get("/ingredients", headers);
+  assert.deepEqual(list.body.data.map((i) => i.is_enabled), [true, false]);
+
+  const off = await put("/ingredients/1", { is_enabled: false }, headers);
+  assert.equal(off.status, 200);
+  assert.equal(off.body.data.is_enabled, false);
+  const bad = await put("/ingredients/1", { is_enabled: 0 }, headers);
+  assert.equal(bad.status, 400);
+  assert.equal(bad.body.error, "is_enabled must be a boolean");
 });
 
 test("GET /ingredients/:id returns a single ingredient or 404", async () => {
