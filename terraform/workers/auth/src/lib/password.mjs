@@ -1,6 +1,8 @@
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
+export const MIN_PASSWORD_LENGTH = 8;
+
 export async function hashPassword(password, salt = null) {
   if (!salt) {
     salt = crypto.getRandomValues(new Uint8Array(16));

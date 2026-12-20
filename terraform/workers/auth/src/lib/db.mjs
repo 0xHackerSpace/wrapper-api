@@ -18,6 +18,34 @@ export async function getUserByUsername(db, username) {
   return result || null;
 }
 
+export async function getUserById(db, id) {
+  if (!db) {
+    throw new DatabaseError("Database not configured");
+  }
+
+  const result = await db
+    .prepare("SELECT id, username, email, password_hash, first_name, last_name, status FROM users WHERE id = ?")
+    .bind(id)
+    .first();
+
+  return result || null;
+}
+
+export async function updatePasswordHash(db, userId, passwordHash) {
+  if (!db) {
+    throw new DatabaseError("Database not configured");
+  }
+
+  const result = await db
+    .prepare("UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+    .bind(passwordHash, userId)
+    .run();
+
+  if (!result.success) {
+    throw new DatabaseError("Failed to update password");
+  }
+}
+
 export async function createUser(db, { id, username, email, passwordHash, firstName, lastName }) {
   if (!db) {
     throw new DatabaseError("Database not configured");
