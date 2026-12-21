@@ -78,7 +78,7 @@ function requireBindings(env) {
 // when a permission is given, checks it against the token's permissions claim.
 async function authorize(request, env, permission) {
   if (!env.JWT_SECRET) {
-    return;
+    throw new HttpError(500, "JWT_SECRET not configured");
   }
 
   const header = request.headers.get("authorization") ?? "";

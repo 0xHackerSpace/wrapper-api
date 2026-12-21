@@ -5,12 +5,20 @@ import test from "node:test";
 import RagWorker from "../terraform/workers/rag/index.mjs";
 import { generateToken } from "../terraform/workers/rag/lib/jwt.mjs";
 
+const JWT_SECRET = "s3cret";
+
+async function authHeader() {
+  const token = await generateToken({ sub: "user-1", permissions: ["rag:ingest", "rag:query"] }, JWT_SECRET);
+  return { authorization: `Bearer ${token}` };
+}
+
 function harness(overrides = {}) {
   const objects = new Map();
   const vectors = [];
   const waitUntilPromises = [];
   const env = {
     ENVIRONMENT: "test",
+    JWT_SECRET,
     EMBEDDING_MODEL: "@cf/google/embeddinggemma-300m",
     GENERATION_MODEL: "@cf/meta/llama-3.1-8b-instruct",
     EMBEDDING_DIMENSIONS: "768",
@@ -57,8 +65,13 @@ function harness(overrides = {}) {
     const response = await worker.fetch(new Request(`https://rag.test${path}`, init));
     return { status: response.status, body: await response.json() };
   };
-  const post = (path, body, headers = {}) =>
-    call(path, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json", ...headers } });
+  // Authorized by default; auth tests pass their own authorization header.
+  const post = async (path, body, headers) =>
+    call(path, {
+      method: "POST",
+      body: typeof body === "string" ? body : JSON.stringify(body),
+      headers: { "content-type": "application/json", ...(headers ?? (await authHeader())) },
+    });
   const flush = () => Promise.allSettled(waitUntilPromises);
 
   return { env, worker, objects, vectors, waitUntilPromises, call, post, flush };
@@ -195,18 +208,19 @@ test("requests are validated before reaching Workers AI", async () => {
   assert.equal((await post("/ingest", { text: "hello", graphId: "  " })).status, 400);
   assert.equal((await post("/query", { question: "" })).status, 400);
   assert.equal((await post("/query", { question: "hi", filter: "nope" })).status, 400);
-  assert.equal((await call("/query", { method: "POST", body: "not json" })).status, 400);
+  assert.equal((await post("/query", "not json")).status, 400);
   assert.equal((await call("/unknown", { method: "GET" })).status, 404);
   assert.equal((await call("/ingest", { method: "GET" })).status, 405);
 });
 
-test("a JWT_SECRET binding protects /ingest and /query but not /health", async () => {
-  const { post, call } = harness({ JWT_SECRET: "s3cret" });
-  const queryToken = await generateToken({ sub: "user-1", permissions: ["rag:query"] }, "s3cret");
-  const ingestToken = await generateToken({ sub: "user-1", permissions: ["rag:ingest"] }, "s3cret");
-  const noPermissionToken = await generateToken({ sub: "user-1", permissions: [] }, "s3cret");
+test("JWT protects /ingest and /query but not /health", async () => {
+  const { post, call } = harness();
+  const queryToken = await generateToken({ sub: "user-1", permissions: ["rag:query"] }, JWT_SECRET);
+  const ingestToken = await generateToken({ sub: "user-1", permissions: ["rag:ingest"] }, JWT_SECRET);
+  const noPermissionToken = await generateToken({ sub: "user-1", permissions: [] }, JWT_SECRET);
 
-  assert.equal((await post("/query", { question: "hi" })).status, 401);
+  assert.equal((await post("/query", { question: "hi" }, {})).status, 401);
+  assert.equal((await post("/ingest", { text: "hello" }, {})).status, 401);
   assert.equal((await post("/query", { question: "hi" }, { authorization: "Bearer wrong" })).status, 401);
   assert.equal(
     (await post("/query", { question: "hi" }, { authorization: `Bearer ${noPermissionToken}` })).status,
@@ -227,6 +241,13 @@ test("a JWT_SECRET binding protects /ingest and /query but not /health", async (
   assert.equal((await call("/health", { method: "GET" })).status, 200);
 });
 
+test("a missing JWT_SECRET fails closed on /ingest and /query", async () => {
+  const { post, objects } = harness({ JWT_SECRET: undefined });
+  assert.equal((await post("/query", { question: "hi" })).status, 500);
+  assert.equal((await post("/ingest", { text: "hello" })).status, 500);
+  assert.equal(objects.size, 0);
+});
+
 test("a missing binding fails closed", async () => {
   const worker = new RagWorker({}, { ENVIRONMENT: "test" });
   const response = await worker.fetch(new Request("https://rag.test/health"));
@@ -236,14 +257,8 @@ test("a missing binding fails closed", async () => {
 
 test("query() RPC method returns a valid result without going through HTTP", async () => {
   // Simulates how graphrag-worker (Fase 4) calls this one over a Service Binding.
-  const { worker } = harness();
-  await worker.fetch(
-    new Request("https://rag.test/ingest", {
-      method: "POST",
-      body: JSON.stringify({ id: "handbook", text: document, source: "handbook.md" }),
-      headers: { "content-type": "application/json" },
-    }),
-  );
+  const { worker, post } = harness();
+  await post("/ingest", { id: "handbook", text: document, source: "handbook.md" });
 
   const result = await worker.query("What does the handbook say?");
 

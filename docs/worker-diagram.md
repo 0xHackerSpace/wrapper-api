@@ -59,7 +59,7 @@ Legenda: seta sólida = binding direto de dados (D1/R2/Vectorize/Workers AI); se
 | `graphrag` | nenhum (orquestrador puro, sem D1/R2/Vectorize próprio) | → `rag` (`RAG_WORKER`), → `graph` (`GRAPH_WORKER`), → `ai` (`AI_WORKER`) | sim |
 | `huggingface` | nenhum (stateless, proxy para `router.huggingface.co`) | — | sim (mais `HF_TOKEN`, escopado só a este worker, ver [ADR 0026](decisions/0026-huggingface-worker.md)) |
 
-`JWT_SECRET` é injetado automaticamente em todo worker declarado em `var.workers` (`terraform/locals.tf`, `local.jwt_secret_binding` concatenado a cada binding set). `rag-worker` é declarado em `var.rag_stacks`, um caminho Terraform separado (`terraform/rag.tf`) que **não** concatena esse binding — por isso é o único worker sem `JWT_SECRET` garantido, e o motivo de seu `requireAuth` pular a checagem quando a env var está ausente (única exceção a "falha fechado" entre os 7 workers, documentada no [spec ai-chat-and-auth-stats](specs/ai-chat-and-auth-stats-permissions.md)).
+`JWT_SECRET` é injetado automaticamente em todo worker declarado em `var.workers` (`terraform/locals.tf`, `local.jwt_secret_binding` concatenado a cada binding set). `rag-worker` é declarado em `var.rag_stacks`, um caminho Terraform separado (`terraform/rag.tf`), que concatena o mesmo `local.jwt_secret_binding`. Os 7 workers falham fechado (`500`) quando o secret está ausente.
 
 ## Notas
 

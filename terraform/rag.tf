@@ -42,5 +42,5 @@ module "rag" {
   chunk_overlap        = each.value.chunk_overlap
   top_k                = each.value.top_k
   metadata_indexes     = each.value.metadata_indexes
-  additional_bindings  = concat(each.value.additional_bindings, local.rag_service_bindings[each.key])
+  additional_bindings  = concat(each.value.additional_bindings, local.rag_service_bindings[each.key], local.jwt_secret_binding)
 }
