@@ -281,6 +281,6 @@ Nas 10 rotas JSON e nas 2 rotas de saída binária (`text-to-image`/`text-to-vid
 
 ## Gerenciamento de Secrets
 
-Conforme [ADR 0005](decisions/0005-jwt-secret-management.md), `JWT_SECRET` é uma variável Terraform sensível injetada em todos os Workers como binding de tipo `secret_text`. Nunca é commitado; definido via `export TF_VAR_jwt_secret="..."` ou HCP Terraform UI.
+Conforme [ADR 0005](decisions/0005-jwt-secret-management.md), `JWT_SECRET` é uma variável Terraform sensível injetada em todos os Workers como binding de tipo `secret_text`. Nunca é commitado; definido via `export TF_VAR_jwt_secret="..."` ou, no CI/CD, pelo GitHub secret `JWT_SECRET`.
 
 Conforme [ADR 0026](decisions/0026-huggingface-worker.md), `HF_TOKEN` é uma segunda variável Terraform sensível (`hf_token`), injetada **só** no `huggingface-worker` (`key == "huggingface" ? local.hf_token_binding : []` em `terraform/locals.tf`) — diferente de `JWT_SECRET`, que é global a todos os Workers. Nunca é commitado; definido via `export TF_VAR_hf_token="hf_..."`, mesmo fluxo de `TF_VAR_jwt_secret`.
