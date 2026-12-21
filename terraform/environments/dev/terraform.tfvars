@@ -24,7 +24,8 @@ d1_databases = {
       "migrations/0013_add_graphrag_permission.sql",
       "migrations/0017_seed_agent_permissions.sql",
       "migrations/0024_seed_team_permissions.sql",
-      "migrations/0026_seed_huggingface_permission.sql"
+      "migrations/0026_seed_huggingface_permission.sql",
+      "migrations/0030_seed_ai_generate_permission.sql"
     ]
   }
   ingredient = {
@@ -121,6 +122,15 @@ workers = {
         name         = "AGENTS_DB"
         type         = "d1"
         resource_key = "agents"
+      }
+    ]
+    additional_bindings = [
+      # Model behind POST /v1/generative-ui. The id picks the provider: "@cf/..."
+      # is Workers AI, "openrouter/..." goes through AI Gateway (ADR 0029).
+      {
+        name = "GENERATIVE_UI_MODEL"
+        type = "plain_text"
+        text = "openrouter/nvidia/nemotron-3.5-super-vl:free"
       }
     ]
     service_bindings = [
