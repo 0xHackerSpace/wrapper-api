@@ -34,7 +34,7 @@ export default {
       if (pathname === "/protected" && request.method === "GET") return await handleProtected(request, env);
       if (pathname === "/profile" && request.method === "GET") return await handleProfile(request, env);
 
-      if (pathname === "/feature-flags" && request.method === "GET") return await handleGetFeatureFlags(request, env);
+      if (pathname === "/feature-flags" && request.method === "GET") return await handleGetFeatureFlags(env);
 
       const recommendationsMatch = pathname.match(/^\/ingredients\/([^/]+)\/recommendations$/);
       if (recommendationsMatch && request.method === "GET") {
@@ -81,7 +81,7 @@ function handleInfo(env) {
       info: "GET /",
       protected: "GET /protected (requires auth)",
       profile: "GET /profile (requires auth)",
-      featureFlags: "GET /feature-flags (requires auth, ingredient:read)",
+      featureFlags: "GET /feature-flags",
       recommendations: "GET /ingredients/:id/recommendations?relation=&indirect=&maxDepth= (requires auth, ingredient:read)",
     },
     authentication: {
@@ -144,9 +144,8 @@ async function handleGetAllIngredients(request, env) {
   }
 }
 
-async function handleGetFeatureFlags(request, env) {
-  await requirePermission(request, env, "ingredient:read");
-
+// Public: the frontend needs it before login. Expose names only.
+async function handleGetFeatureFlags(env) {
   if (!env.INGREDIENTS_DB) {
     return json({ error: "Ingredients database not configured" }, 500);
   }
@@ -156,7 +155,7 @@ async function handleGetFeatureFlags(request, env) {
     return json({ ingredients });
   } catch (error) {
     console.error("Get feature flags error:", error);
-    return json({ error: error.message }, 500);
+    return json({ error: "Internal Server Error" }, 500);
   }
 }
 

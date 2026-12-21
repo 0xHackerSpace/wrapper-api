@@ -734,7 +734,7 @@ paths:
                       info: "GET /"
                       protected: "GET /protected (requires auth)"
                       profile: "GET /profile (requires auth)"
-                      featureFlags: "GET /feature-flags (requires auth, ingredient:read)"
+                      featureFlags: "GET /feature-flags"
                       recommendations: "GET /ingredients/:id/recommendations?relation=&indirect=&maxDepth= (requires auth, ingredient:read)"
                     authentication:
                       type: "JWT Bearer Token"
@@ -1133,10 +1133,9 @@ paths:
     get:
       operationId: getFeatureFlags
       summary: Lista os nomes dos ingredientes habilitados
-      description: Requer JWT + permission `ingredient:read`. Devolve apenas ingredientes com `is_enabled = 1`, ordenados por nome.
+      description: Rota publica, sem autenticacao. Devolve apenas ingredientes com `is_enabled = 1`, ordenados por nome.
       tags: [api]
-      security:
-        - bearerAuth: []
+      security: []
       responses:
         "200":
           description: Ingredientes habilitados (lista vazia se nenhum).
@@ -1155,18 +1154,6 @@ paths:
                 ingredients:
                   - name: Alho
                   - name: Cebola
-        "401":
-          description: Sem token de autenticacao.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AuthErrorResponse"
-        "403":
-          description: Token valido mas sem a permission `ingredient:read`.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AuthErrorResponse"
   /ingredients:
     get:
       operationId: getIngredients

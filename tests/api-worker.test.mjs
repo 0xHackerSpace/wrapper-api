@@ -386,7 +386,7 @@ test("DELETE /ingredients/:id removes the ingredient and rejects unknown id", as
   assert.equal(missing.status, 404);
 });
 
-test("GET /feature-flags returns only enabled ingredient names, ordered, with exactly the name field", async () => {
+test("GET /feature-flags is public and returns only enabled ingredient names, ordered, with exactly the name field", async () => {
   const { get } = harness({
     INGREDIENTS_DB: createIngredientsDB([
       { id: "1", nome: "Cebola", slug: "cebola", type: "vegetal", reference: null, url: null, permissions: null },
@@ -395,7 +395,7 @@ test("GET /feature-flags returns only enabled ingredient names, ordered, with ex
     ]),
   });
 
-  const { status, body } = await get("/feature-flags", await authHeader());
+  const { status, body } = await get("/feature-flags");
 
   assert.equal(status, 200);
   assert.deepEqual(body, { ingredients: [{ name: "Alho" }, { name: "Cebola" }] });
@@ -408,19 +408,19 @@ test("GET /feature-flags returns an empty list when nothing is enabled", async (
     ]),
   });
 
-  const { status, body } = await get("/feature-flags", await authHeader());
+  const { status, body } = await get("/feature-flags");
 
   assert.equal(status, 200);
   assert.deepEqual(body, { ingredients: [] });
 });
 
-test("GET /feature-flags requires a token with ingredient:read and fails closed without the DB", async () => {
-  const { get } = harness();
-  assert.equal((await get("/feature-flags")).status, 401);
-  assert.equal((await get("/feature-flags", await authHeader({ sub: "u", permissions: ["api:access"] }))).status, 403);
+test("GET /feature-flags hides database errors from anonymous callers", async () => {
+  const broken = harness({ INGREDIENTS_DB: { prepare() { throw new Error("no such table: ingredients"); } } });
+  const { status, body } = await broken.get("/feature-flags");
+  assert.equal(status, 500);
+  assert.deepEqual(body, { error: "Internal Server Error" });
 
-  const noDb = harness({ INGREDIENTS_DB: null });
-  assert.equal((await noDb.get("/feature-flags", await authHeader())).status, 500);
+  assert.equal((await harness({ INGREDIENTS_DB: null }).get("/feature-flags")).status, 500);
 });
 
 test("ingredient routes fail closed when INGREDIENTS_DB is not configured", async () => {

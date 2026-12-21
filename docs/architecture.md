@@ -67,7 +67,7 @@ GET    /ingredients/:id                   - Obter um
 POST   /ingredients                       - Criar (requer: nome, slug, type; opcional: is_enabled boolean, default true)
 PUT    /ingredients/:id                   - Atualizar (aceita is_enabled boolean)
 DELETE /ingredients/:id                   - Deletar
-GET    /feature-flags                     - Nomes dos ingredientes habilitados (`is_enabled = 1`), `{ "ingredients": [{ "name" }] }` (requer ingredient:read)
+GET    /feature-flags                     - Nomes dos ingredientes habilitados (`is_enabled = 1`), `{ "ingredients": [{ "name" }] }` (pública, sem autenticação)
 GET    /ingredients/:id/recommendations?relation=&indirect=&maxDepth= - Ingredientes relacionados via grafo de conhecimento
 ```
 
