@@ -1421,6 +1421,45 @@ paths:
                     object: model
                     owned_by: cloudflare
                     permission: []
+  /v1/generative-ui:
+    post:
+      operationId: postV1GenerativeUi
+      summary: Gera uma tela em OpenUI Lang a partir de um prompt
+      description: |
+        Requer JWT + permission `ai:generate` (ADR 0030). A resposta e texto puro em
+        stream, linha a linha, sem SSE e sem JSON. Se o modelo falhar no meio, a conexao
+        e abortada.
+      tags: [ai]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                prompt:
+                  type: string
+                  minLength: 1
+                  maxLength: 4000
+              required: [prompt]
+            example:
+              prompt: "Painel de vendas por regiao com grafico e tabela"
+      responses:
+        "200":
+          description: OpenUI Lang em stream
+          content:
+            text/plain:
+              schema: { type: string }
+        "400":
+          description: Prompt ausente, vazio ou longo demais
+        "401":
+          description: Token ausente ou invalido
+        "403":
+          description: Sem a permission `ai:generate`
+        "500":
+          description: Falha do modelo antes do inicio do stream
   /v1/chat/completions:
     post:
       operationId: postV1ChatCompletions
