@@ -183,6 +183,21 @@ Authorization: Bearer {{jwtToken}}
 ### List available models (public, no auth required)
 GET {{baseUrlAI}}/v1/models
 
+### Chat completion with a free OpenRouter model (via AI Gateway, ADR 0029; other openrouter/* ids return 400)
+POST {{baseUrlAI}}/v1/chat/completions
+Content-Type: application/json
+Authorization: Bearer {{jwtToken}}
+
+{
+  "model": "openrouter/z-ai/glm-5.3:free",
+  "messages": [
+    {
+      "role": "user",
+      "content": "qual a capital da França?"
+    }
+  ]
+}
+
 ### Chat completion (with system instruction, requires ai:chat permission, Admin only)
 POST {{baseUrlAI}}/v1/chat/completions
 Content-Type: application/json
