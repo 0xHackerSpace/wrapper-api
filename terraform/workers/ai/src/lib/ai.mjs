@@ -1,4 +1,7 @@
-export class ValidationError extends Error {}
+import { ValidationError } from "./auth.mjs";
+import { OPENROUTER_MODELS, assertSupportedModel, runModel } from "./openrouter.mjs";
+
+export { ValidationError };
 
 function normalizeMessages(messages) {
   const normalized = [];
@@ -33,7 +36,7 @@ export async function chatCompletion(ai, messages, options = {}) {
   try {
     const normalizedMessages = normalizeMessages(messages);
 
-    const response = await ai.run(model, {
+    const response = await runModel(ai, model, {
       messages: normalizedMessages,
       temperature,
       max_tokens,
@@ -62,6 +65,7 @@ export async function chatCompletion(ai, messages, options = {}) {
       },
     };
   } catch (error) {
+    if (error instanceof ValidationError) throw error;
     throw new Error(`AI model error: ${error.message}`);
   }
 }
@@ -80,15 +84,17 @@ async function* parseRawAiStream(rawStream) {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-      buffer += decoder.decode(value, { stream: true });
+      buffer = (buffer + decoder.decode(value, { stream: true })).replaceAll("\r\n", "\n");
 
       let boundary;
       while ((boundary = buffer.indexOf("\n\n")) !== -1) {
-        const rawEvent = buffer.slice(0, boundary).trim();
+        const rawEvent = buffer.slice(0, boundary);
         buffer = buffer.slice(boundary + 2);
 
-        if (!rawEvent.startsWith("data:")) continue;
-        const payload = rawEvent.slice(5).trim();
+        // Skips SSE comment lines (": ..."), which OpenRouter sends as keep-alive.
+        const dataLine = rawEvent.split("\n").find((line) => line.startsWith("data:"));
+        if (!dataLine) continue;
+        const payload = dataLine.slice(5).trim();
         if (payload === "[DONE]") return;
 
         yield JSON.parse(payload);
@@ -99,7 +105,8 @@ async function* parseRawAiStream(rawStream) {
   }
 }
 
-// Translates raw Workers AI SSE events into a small internal event vocabulary
+// Translates raw Workers AI SSE events (or OpenAI-style chunks, from
+// OpenRouter models) into a small internal event vocabulary
 // ({ type: "content" } for each token, { type: "usage" } once available at
 // the end of the stream -- Workers AI doesn't expose partial token counts).
 // A failure here (network error, model error mid-generation) surfaces as a
@@ -107,14 +114,29 @@ async function* parseRawAiStream(rawStream) {
 // createChatCompletionChunkStream) turns into an SSE error chunk instead of
 // an HTTP error response, since headers/status are already sent by then.
 async function* streamChatEvents(rawStream) {
+  let hasContent = false;
+  let finishReason = null;
+
   try {
     for await (const event of parseRawAiStream(rawStream)) {
-      if (event.response) {
-        yield { type: "content", content: event.response };
+      if (event.error) {
+        throw new Error(event.error.message || String(event.error));
+      }
+
+      const choice = event.choices?.[0];
+      const content = event.response || choice?.delta?.content;
+      finishReason = choice?.finish_reason || finishReason;
+      if (content) {
+        hasContent = true;
+        yield { type: "content", content };
       }
       if (event.usage) {
         yield { type: "usage", usage: event.usage };
       }
+    }
+
+    if (finishReason && !hasContent) {
+      throw new Error(`the model returned an empty response (finish_reason: ${finishReason})`);
     }
   } catch (error) {
     throw new Error(`AI model error: ${error.message}`);
@@ -139,7 +161,7 @@ export async function chatCompletionStream(ai, messages, options = {}) {
   let rawStream;
   try {
     const normalizedMessages = normalizeMessages(messages);
-    rawStream = await ai.run(model, {
+    rawStream = await runModel(ai, model, {
       messages: normalizedMessages,
       temperature,
       max_tokens,
@@ -147,6 +169,7 @@ export async function chatCompletionStream(ai, messages, options = {}) {
       stream: true,
     });
   } catch (error) {
+    if (error instanceof ValidationError) throw error;
     throw new Error(`AI model error: ${error.message}`);
   }
 
@@ -183,7 +206,7 @@ export async function chatCompletionWithTools(ai, messages, options = {}) {
       input.tools = tools;
     }
 
-    const response = await ai.run(model, input);
+    const response = await runModel(ai, model, input);
 
     return {
       content: response.response ?? null,
@@ -195,6 +218,7 @@ export async function chatCompletionWithTools(ai, messages, options = {}) {
       },
     };
   } catch (error) {
+    if (error instanceof ValidationError) throw error;
     throw new Error(`AI model error: ${error.message}`);
   }
 }
@@ -287,7 +311,7 @@ export function getAvailableModels() {
         permission: [],
       },
       {
-        // The only model in this catalog with confirmed tool/function-calling
+        // The only Workers AI model in this catalog with confirmed tool/function-calling
         // support (docs/specs/agent-tool-calling.md) -- agents that declare
         // `tools` need this model (or another one added here with the same
         // support) to actually get structured tool_calls back from ai.run().
@@ -302,6 +326,7 @@ export function getAvailableModels() {
         owned_by: "cloudflare",
         permission: [],
       },
+      ...OPENROUTER_MODELS.map(({ id }) => ({ id, object: "model", owned_by: "openrouter", permission: [] })),
     ],
   };
 }
@@ -324,6 +349,8 @@ export function validateChatCompletionRequest(body) {
       throw new ValidationError("message role must be user, assistant, or system");
     }
   }
+
+  assertSupportedModel(body.model);
 
   return {
     model: body.model || "@cf/meta/llama-2-7b-chat-int8",

@@ -8,6 +8,7 @@ import {
   validateChatCompletionRequest,
   ValidationError,
 } from "./lib/ai.mjs";
+import { assertSupportedModel } from "./lib/openrouter.mjs";
 import { runToolCallingLoop } from "./lib/agent-turn.mjs";
 import { requirePermission, AuthError } from "./lib/auth.mjs";
 import {
@@ -468,6 +469,7 @@ async function handleSendMessage(request, env, sessionId) {
   if (typeof content !== "string" || !content.trim()) {
     throw new ValidationError("content is required and must be a non-empty string");
   }
+  assertSupportedModel(model);
 
   await addMessage(env.CHAT_DB, { sessionId, role: "user", content });
 

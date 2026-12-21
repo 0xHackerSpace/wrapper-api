@@ -7,6 +7,7 @@
 // graph-db.mjs: one ACL pattern, reused per domain rather than reinvented.
 import { AuthError, ConflictError } from "./auth.mjs";
 import { ValidationError } from "./ai.mjs";
+import { assertSupportedModel } from "./openrouter.mjs";
 import { isKnownTool } from "./tools.mjs";
 
 export { ValidationError, ConflictError };
@@ -126,6 +127,7 @@ function validateAgentFields({ name, system_prompt, model, temperature, max_toke
   if (typeof model !== "string" || !model.trim()) {
     throw new ValidationError("model is required and must be a non-empty string");
   }
+  assertSupportedModel(model);
 
   return {
     name,
