@@ -35,9 +35,12 @@ jwt_secret_binding = var.jwt_secret != "" ? [{
 
 - `jwt_secret` **nunca** é commitado no `terraform/environments/*/terraform.tfvars`
 - Definido via variável de ambiente: `export TF_VAR_jwt_secret="..."`
-- Ou via HCP Terraform UI (Workspace → Variables)
+- No CI/CD, os workflows passam `TF_VAR_jwt_secret` a partir do GitHub secret `JWT_SECRET`
+- `terraform plan` e `apply` falham se o valor estiver ausente ou tiver menos de 32 caracteres
 - Terraform remoto em HCP Terraform protege o estado
 
 **Rotation:**
 
-Para rotacionar o secret, atualize `TF_VAR_jwt_secret` e execute `terraform apply`. Todos os Workers receberão o novo binding automaticamente.
+Para rotacionar o secret, atualize o GitHub secret `JWT_SECRET` e rode o workflow de deploy. Todos os Workers receberão o novo binding automaticamente, e todos os tokens já emitidos deixam de valer.
+
+Em 2026-12-21 o secret foi rotacionado: o valor anterior estava commitado em `terraform/environments/dev/terraform.tfvars`, contra a regra acima, em um repositório público.

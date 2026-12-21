@@ -35,7 +35,13 @@ variable "jwt_secret" {
   description = "JWT secret key for signing and verifying tokens."
   type        = string
   sensitive   = true
-  default     = ""
+
+  # A missing GitHub secret arrives as "", which would deploy every worker
+  # without JWT_SECRET. Fail the plan instead.
+  validation {
+    condition     = length(var.jwt_secret) >= 32
+    error_message = "jwt_secret must have at least 32 characters. Set TF_VAR_jwt_secret (JWT_SECRET GitHub secret in CI/CD)."
+  }
 }
 
 variable "hf_token" {

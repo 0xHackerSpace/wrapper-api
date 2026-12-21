@@ -3,7 +3,7 @@ account_id        = "dbe6f61104309ab5a6bf80c5721f4712"
 environment       = "dev"
 workers_subdomain = "0xhackerspace"
 # cloudflare_api_token should be set via environment variable or HCP Terraform UI
-jwt_secret = "dev-jwt-secret-key-32-characters-min"
+# jwt_secret must come from the environment (export TF_VAR_jwt_secret="..."); CI/CD reads it from the JWT_SECRET GitHub secret. Never write it here.
 # hf_token should be set via environment variable (export TF_VAR_hf_token="hf_...") or HCP Terraform UI
 
 d1_databases = {
