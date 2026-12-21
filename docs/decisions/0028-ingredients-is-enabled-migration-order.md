@@ -12,7 +12,7 @@ Ingredientes ganham o campo `is_enabled` (migration `0028`). A migration não é
 
 - **Schema**: `is_enabled INTEGER NOT NULL DEFAULT 1 CHECK (is_enabled IN (0,1))`. Linhas existentes ficam habilitadas.
 - **API**: todo ingrediente retornado tem `is_enabled: boolean`. `POST /ingredients` e `PUT /ingredients/:id` aceitam `is_enabled` opcional (boolean JSON); outro tipo retorna `400 {"error": "is_enabled must be a boolean"}`. Sem o campo no POST, vale `true`. `GET /ingredients` continua listando todos, sem filtro.
-- **Ordem no tfvars (`dev`)**: `0006, 0028, 0027`. As migrations idempotentes e a não idempotente ficam de modo que a última (`0027`, `INSERT OR IGNORE`) tenha sucesso, e o loop saia com status 0 mesmo no re-run.
+- **Ordem no tfvars (`dev`)**: `0006, 0028, 0027` (depois acrescida da `0029`, seed também idempotente, no fim). As migrations idempotentes e a não idempotente ficam de modo que a última (`0027`, `INSERT OR IGNORE`) tenha sucesso, e o loop saia com status 0 mesmo no re-run.
 - No re-run, os erros `duplicate column name: is_enabled` e `index idx_ingredients_slug already exists` são esperados e ignorados.
 
 ## Consequências

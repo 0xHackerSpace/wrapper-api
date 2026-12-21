@@ -33,11 +33,12 @@ d1_databases = {
     run_migrations        = true
     migrations = [
       "migrations/0006_create_ingredients.sql",
-      # 0028 (ALTER, not idempotent) before 0027 (INSERT OR IGNORE): the d1
-      # module loop exits with the last file's status, so the idempotent seed
-      # must stay last. See the 0028 header.
+      # 0028 (ALTER, not idempotent) before the INSERT OR IGNORE seeds (0027,
+      # 0029): the d1 module loop exits with the last file's status, so an
+      # idempotent seed must stay last. See the 0028 header.
       "migrations/0028_add_ingredients_is_enabled.sql",
-      "migrations/0027_seed_wrapper_nav_pages.sql"
+      "migrations/0027_seed_wrapper_nav_pages.sql",
+      "migrations/0029_seed_remote_ingredients.sql"
     ]
   }
   graph = {
