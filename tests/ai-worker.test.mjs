@@ -3497,3 +3497,76 @@ test("a Workers AI model still goes to ai.run() and never to the gateway", async
   assert.equal(ai.runCalls[0].model, "@cf/mistral/mistral-7b-instruct-v0.1");
   assert.equal(ai.gatewayCalls.length, 0);
 });
+
+// --- POST /v1/generative-ui ---
+
+async function generateUi(ai, body, { headers, model = NEMOTRON } = {}) {
+  const { worker } = harness({ AI: ai, GENERATIVE_UI_MODEL: model });
+  return worker.fetch(
+    new Request("https://ai.test/v1/generative-ui", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: typeof body === "string" ? body : JSON.stringify(body),
+    })
+  );
+}
+
+async function generateHeader(permissions = ["ai:generate"]) {
+  return { Authorization: `Bearer ${await generateToken({ sub: "user-1", permissions }, JWT_SECRET, 3600)}` };
+}
+
+function openAiStreamReply(...chunks) {
+  return new Response(chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") + "data: [DONE]\n\n", {
+    headers: { "Content-Type": "text/event-stream" },
+  });
+}
+
+test("POST /v1/generative-ui streams plain OpenUI Lang text from the configured model", async () => {
+  const ai = createGatewayAI(
+    openAiStreamReply(
+      { choices: [{ delta: { content: "root = Stack([t])\n" } }] },
+      { choices: [{ delta: { content: 't = TextContent("Olá")' }, finish_reason: "stop" }] },
+      { choices: [], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } }
+    )
+  );
+  const response = await generateUi(ai, { prompt: "vendas" }, { headers: await generateHeader() });
+
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type"), /^text\/plain/);
+  assert.equal(response.headers.get("access-control-allow-origin"), "*");
+  assert.equal(await response.text(), 'root = Stack([t])\nt = TextContent("Olá")');
+
+  const { query } = ai.gatewayCalls[0].data;
+  assert.equal(query.model, NEMOTRON.replace("openrouter/", ""));
+  assert.equal(query.stream, true);
+  assert.match(query.messages[0].content, /OpenUI Lang/);
+  assert.match(query.messages[0].content, /vendas$/);
+});
+
+test("POST /v1/generative-ui requires ai:generate, ai:chat is not enough", async () => {
+  const ai = createGatewayAI();
+  assert.equal((await generateUi(ai, { prompt: "x" })).status, 401);
+  assert.equal((await generateUi(ai, { prompt: "x" }, { headers: await generateHeader(["ai:chat"]) })).status, 403);
+  assert.equal(ai.gatewayCalls.length, 0);
+});
+
+test("POST /v1/generative-ui rejects a missing, blank or too long prompt and invalid JSON", async () => {
+  const ai = createGatewayAI();
+  const headers = await generateHeader();
+  for (const body of [{}, { prompt: "  " }, { prompt: 1 }, { prompt: "x".repeat(4001) }, "not json"]) {
+    assert.equal((await generateUi(ai, body, { headers })).status, 400);
+  }
+  assert.equal(ai.gatewayCalls.length, 0);
+});
+
+test("POST /v1/generative-ui: upstream failure is a 500 before the stream and aborts it afterwards", async () => {
+  const headers = await generateHeader();
+  const before = createGatewayAI(Response.json({ error: { message: "rate limited" } }, { status: 429 }));
+  const failed = await generateUi(before, { prompt: "x" }, { headers });
+  assert.equal(failed.status, 500);
+  assert.match((await failed.json()).error.message, /429.*rate limited/);
+
+  const during = createGatewayAI(openAiStreamReply({ choices: [{ delta: { content: "root" } }] }, { error: { message: "boom" } }));
+  const aborted = await generateUi(during, { prompt: "x" }, { headers });
+  await assert.rejects(aborted.text(), /boom/);
+});
