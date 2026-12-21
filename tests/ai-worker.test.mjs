@@ -3229,3 +3229,271 @@ test("team send-message with stream: true replays the final answer via SSE", asy
   assert.equal(assistantMessages[assistantMessages.length - 1].content, "streamed answer");
   assert.equal(assistantMessages[assistantMessages.length - 1].agent_id, null);
 });
+
+// --- OpenRouter models through AI Gateway ---
+
+const GLM = "openrouter/z-ai/glm-5.3:free";
+const NEMOTRON = "openrouter/nvidia/nemotron-3.5-super-vl:free";
+
+function openRouterReply(message, finishReason = "stop") {
+  return Response.json({
+    choices: [{ index: 0, message: { role: "assistant", ...message }, finish_reason: finishReason }],
+    usage: { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 },
+  });
+}
+
+function sseReply(text) {
+  return new Response(text, { headers: { "content-type": "text/event-stream" } });
+}
+
+// AI mock whose gateway(id).run() returns the given Responses in order and
+// records every call; ai.run() calls are recorded separately.
+function createGatewayAI(...replies) {
+  const gatewayCalls = [];
+  const runCalls = [];
+  return {
+    gatewayCalls,
+    runCalls,
+    async run(model, input) {
+      runCalls.push({ model, input });
+      return { response: "from workers ai" };
+    },
+    gateway(id) {
+      return {
+        async run(data, options) {
+          gatewayCalls.push({ id, data, options });
+          return replies.shift();
+        },
+      };
+    },
+  };
+}
+
+test("GET /v1/models lists the allowed OpenRouter models", async () => {
+  const { get } = harness();
+  const { body } = await get("/v1/models");
+
+  const ids = body.data.filter((m) => m.owned_by === "openrouter").map((m) => m.id);
+  assert.deepEqual(ids, [GLM, NEMOTRON]);
+});
+
+test("an OpenRouter model goes through the AI Gateway without payload logs or an Authorization header", async () => {
+  const ai = createGatewayAI(openRouterReply({ content: "hello from glm" }), openRouterReply({ content: "hello from nemotron" }));
+  const { post } = harness({ AI: ai });
+  const headers = await authHeader();
+  const messages = [{ role: "user", content: "hi" }];
+
+  const glm = await post("/v1/chat/completions", { model: GLM, messages }, headers);
+  assert.equal(glm.status, 200);
+  assert.equal(glm.body.model, GLM);
+  assert.equal(glm.body.choices[0].message.content, "hello from glm");
+  assert.deepEqual(glm.body.usage, { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 });
+
+  const nemotron = await post("/v1/chat/completions", { model: NEMOTRON, messages }, headers);
+  assert.equal(nemotron.body.choices[0].message.content, "hello from nemotron");
+
+  const [first, second] = ai.gatewayCalls;
+  assert.equal(first.id, "default");
+  assert.equal(first.data.provider, "openrouter");
+  assert.equal(first.data.endpoint, "chat/completions");
+  assert.deepEqual(first.data.query, {
+    model: "z-ai/glm-5.3:free",
+    messages,
+    temperature: 0.7,
+    max_tokens: 1024,
+    top_p: 1,
+    reasoning: { effort: "low", exclude: true },
+  });
+  assert.equal(second.data.query.model, "nvidia/nemotron-3.5-super-vl:free");
+  assert.deepEqual(second.data.query.reasoning, { enabled: false });
+
+  for (const sent of [first.data.headers, first.options.extraHeaders]) {
+    assert.equal(sent["cf-aig-collect-log-payload"], "false");
+    assert.ok(!Object.keys(sent).some((name) => name.toLowerCase() === "authorization"));
+  }
+  assert.equal(ai.runCalls.length, 0);
+});
+
+test("streaming an OpenRouter model translates OpenAI chunks, ignoring SSE comments and CRLF", async () => {
+  const ai = createGatewayAI(
+    sseReply(
+      ": OPENROUTER PROCESSING\n\n" +
+        ': OPENROUTER PROCESSING\ndata: {"choices":[{"delta":{"content":"hel"}}]}\n\n' +
+        'data: {"choices":[{"delta":{"content":"lo"},"finish_reason":"stop"}]}\r\n\r\n' +
+        'data: {"choices":[],"usage":{"prompt_tokens":7,"completion_tokens":3,"total_tokens":10}}\n\n' +
+        "data: [DONE]\n\n"
+    )
+  );
+  const { worker } = harness({ AI: ai });
+
+  const response = await worker.fetch(
+    new Request("https://ai.test/v1/chat/completions", {
+      method: "POST",
+      headers: await authHeader(),
+      body: JSON.stringify({ model: GLM, stream: true, messages: [{ role: "user", content: "hi" }] }),
+    })
+  );
+  assert.equal(response.status, 200);
+
+  const events = await readSSEEvents(response);
+  const content = events.map((e) => e.choices?.[0]?.delta?.content ?? "").join("");
+  assert.equal(content, "hello");
+  assert.deepEqual(events.at(-2).usage, { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 });
+  assert.equal(events.at(-1), "[DONE]");
+
+  const { query } = ai.gatewayCalls[0].data;
+  assert.equal(query.stream, true);
+  assert.deepEqual(query.stream_options, { include_usage: true });
+});
+
+test("an OpenRouter stream that fails mid-way or ends empty emits an error chunk", async () => {
+  const cases = [
+    ['data: {"choices":[{"delta":{"content":"hel"}}]}\n\ndata: {"error":{"code":502,"message":"provider died"}}\n\n', /provider died/],
+    ['data: {"choices":[{"delta":{"content":""},"finish_reason":"length"}]}\n\ndata: [DONE]\n\n', /finish_reason: length/],
+  ];
+
+  for (const [sse, expected] of cases) {
+    const { worker, chatDb } = harness({ AI: createGatewayAI(sseReply(sse)) });
+    seedSession(chatDb, { id: "s1" });
+
+    const response = await worker.fetch(
+      new Request("https://ai.test/v1/sessions/s1/messages", {
+        method: "POST",
+        headers: await authHeader(),
+        body: JSON.stringify({ model: GLM, stream: true, content: "hi" }),
+      })
+    );
+    const events = await readSSEEvents(response);
+
+    assert.match(events.at(-2).error.message, expected);
+    assert.deepEqual(chatDb._messages.map((m) => m.role), ["user"]);
+  }
+});
+
+test("an OpenRouter model outside the allowlist is rejected with 400 before any side effect", async () => {
+  const ai = createGatewayAI();
+  const { post, patch, worker, chatDb, agentsDb } = harness({ AI: ai });
+  seedSession(chatDb, { id: "s1" });
+  seedAgent(agentsDb, { id: "a1" });
+  const headers = await authHeader({ sub: "user-1", permissions: ["ai:chat", "ai:agents"] });
+  const model = "openrouter/openai/gpt-5";
+  const messages = [{ role: "user", content: "hi" }];
+
+  const responses = [
+    await post("/v1/chat/completions", { model, messages }, headers),
+    await post("/v1/chat/completions", { model, messages, stream: true }, headers),
+    await post("/v1/agents", { name: "x", system_prompt: "y", model }, headers),
+    await patch("/v1/agents/a1", { model }, headers),
+    await post("/v1/sessions/s1/messages", { content: "hi", model }, headers),
+  ];
+  for (const { status, body } of responses) {
+    assert.equal(status, 400);
+    assert.match(body.error.message, /^Unsupported OpenRouter model: openrouter\/openai\/gpt-5$/);
+  }
+  await assert.rejects(worker.chat(messages, { model }), /Unsupported OpenRouter model/);
+
+  assert.equal(chatDb._messages.length, 0);
+  assert.equal(agentsDb._agents.length, 1);
+  assert.equal(ai.gatewayCalls.length + ai.runCalls.length, 0);
+});
+
+test("an agent row that already holds a disallowed OpenRouter model never reaches the gateway", async () => {
+  const ai = createGatewayAI();
+  const { post, agentsDb } = harness({ AI: ai });
+  seedAgent(agentsDb, { id: "a1", model: "openrouter/openai/gpt-5" });
+  const headers = await authHeader();
+
+  const session = await post("/v1/sessions", { agent_id: "a1" }, headers);
+  const { status } = await post(`/v1/sessions/${session.body.id}/messages`, { content: "hi" }, headers);
+
+  assert.equal(status, 400);
+  assert.equal(ai.gatewayCalls.length + ai.runCalls.length, 0);
+});
+
+test("OpenRouter errors and empty answers surface as clear JSON errors", async () => {
+  const rateLimited = () => Response.json({ error: { code: 429, message: "Rate limit exceeded" } }, { status: 429 });
+  const cases = [
+    [rateLimited(), false, /429.*Rate limit exceeded/],
+    [rateLimited(), true, /429.*Rate limit exceeded/],
+    [Response.json({ error: { code: 502, message: "Provider returned error" } }), false, /502.*Provider returned error/],
+    [Response.json({ success: false, error: [{ code: 2001, message: "Please configure AI Gateway" }] }, { status: 400 }), false, /400.*Please configure AI Gateway/],
+    [new Response("<html>", { status: 503 }), false, /503/],
+    [openRouterReply({ content: "" }, "length"), false, /empty response \(finish_reason: length\)/],
+  ];
+
+  for (const [reply, stream, expected] of cases) {
+    const { post } = harness({ AI: createGatewayAI(reply) });
+    const { status, body } = await post(
+      "/v1/chat/completions",
+      { model: GLM, stream, messages: [{ role: "user", content: "hi" }] },
+      await authHeader()
+    );
+    assert.equal(status, 500);
+    assert.match(body.error.message, expected);
+  }
+});
+
+test("tool calling with an OpenRouter agent uses the OpenAI message format on the wire", async () => {
+  const toolCall = (id, args) => ({ id, type: "function", function: { name: "query_knowledge_base", arguments: args } });
+  const ai = createGatewayAI(
+    // Two calls in one round, one of them without an id; round 2 reuses an id
+    // and sends malformed arguments.
+    openRouterReply({ content: null, tool_calls: [toolCall("call_a", '{"question":"q1"}'), toolCall(undefined, '{"question":"q2"}')] }, "tool_calls"),
+    openRouterReply({ content: "", tool_calls: [toolCall("call_a", "{broken")] }, "tool_calls"),
+    openRouterReply({ content: "the answer" }),
+    openRouterReply({ content: "second answer" })
+  );
+  const questions = [];
+  const ragWorker = {
+    async query(question) {
+      questions.push(question);
+      return { answer: `answer to ${question}` };
+    },
+  };
+  const { post, agentsDb } = harness({ AI: ai, RAG_WORKER: ragWorker });
+  seedAgent(agentsDb, { id: "a1", model: GLM, tools: ["query_knowledge_base"], maxToolIterations: 5 });
+  const headers = await authHeader();
+
+  const session = await post("/v1/sessions", { agent_id: "a1" }, headers);
+  const path = `/v1/sessions/${session.body.id}/messages`;
+  const sent = await post(path, { content: "hi" }, headers);
+
+  assert.equal(sent.status, 200);
+  assert.equal(sent.body.message.content, "the answer");
+  assert.deepEqual(questions.slice(0, 2), ["q1", "q2"]);
+
+  const wire = ai.gatewayCalls[2].data.query;
+  assert.equal(wire.tools[0].type, "function");
+  assert.equal(wire.tools[0].function.name, "query_knowledge_base");
+  assert.deepEqual(wire.messages.map((m) => m.role), ["system", "user", "assistant", "tool", "tool", "assistant", "tool"]);
+  const calls = wire.messages.flatMap((m) => m.tool_calls ?? []);
+  const results = wire.messages.filter((m) => m.role === "tool");
+  assert.equal(calls[0].id, "call_a");
+  assert.equal(calls[0].type, "function");
+  assert.equal(calls[0].function.arguments, '{"question":"q1"}');
+  assert.equal(calls[2].function.arguments, "{}");
+  assert.equal(new Set(calls.map((c) => c.id)).size, 3);
+  assert.deepEqual(results.map((m) => m.tool_call_id), calls.map((c) => c.id));
+  assert.match(results[1].content, /answer to q2/);
+
+  // The next message reloads the tool results from history without their
+  // tool_calls: they must not be sent.
+  const next = await post(path, { content: "and now?" }, headers);
+  assert.equal(next.body.message.content, "second answer");
+  assert.ok(!ai.gatewayCalls[3].data.query.messages.some((m) => m.role === "tool"));
+});
+
+test("a Workers AI model still goes to ai.run() and never to the gateway", async () => {
+  const ai = createGatewayAI();
+  const { post } = harness({ AI: ai });
+  const { status, body } = await post(
+    "/v1/chat/completions",
+    { model: "@cf/mistral/mistral-7b-instruct-v0.1", messages: [{ role: "user", content: "hi" }] },
+    await authHeader()
+  );
+
+  assert.equal(status, 200);
+  assert.equal(body.choices[0].message.content, "from workers ai");
+  assert.equal(ai.runCalls[0].model, "@cf/mistral/mistral-7b-instruct-v0.1");
+  assert.equal(ai.gatewayCalls.length, 0);
+});

@@ -98,7 +98,7 @@ wrangler d1 execute dev-auth --remote < terraform/migrations/NNNN_nome.sql
 
 ### AI Worker (OpenAI-compatível)
 - Endpoints: `/v1/models`, `/v1/chat/completions`, `/health`
-- Modelos disponíveis: Llama 2, Mistral, BGE (embeddings)
+- Modelos disponíveis: Llama 2, Mistral, BGE (embeddings) e 2 modelos gratuitos do OpenRouter via AI Gateway (`openrouter/*`, ADR 0029)
 - System messages são concatenadas com primeira mensagem user (Cloudflare AI exigência)
 - Resposta padronizada OpenAI com `choices`, `usage`, `finish_reason`
 
@@ -194,6 +194,7 @@ Decisões arquiteturais documentadas em `docs/decisions/`:
 - **0026**: Huggingface Worker — worker novo e stateless, proxy autenticado para a API de Inference Providers da Hugging Face (`router.huggingface.co`), 19 rotas/19 tasks, multi-provider, permission dedicada `huggingface:use`, secret `HF_TOKEN` escopado só a este worker (diferente do `JWT_SECRET` global)
 - **0027**: Troca de senha do próprio usuário no `auth-worker` (`POST /change-password`, sem permission nova, `401` genérico "Invalid credentials", sem revogação de tokens emitidos, recuperação por e-mail fora de escopo)
 - **0028**: Coluna `is_enabled` em `ingredients` (migration `0028` não idempotente) e ordem `0006, 0028, 0027` na lista de migrations do tfvars por causa do re-run completo do módulo d1
+- **0029**: Modelos gratuitos do OpenRouter no `ai-worker` via Cloudflare AI Gateway (allowlist de 2 modelos `:free`, `400` para os demais, chave BYOK no gateway, logs só com metadados, gateway `default` configurado manualmente fora do Terraform)
 
 Ler antes de propor mudanças significativas em arquitetura.
 

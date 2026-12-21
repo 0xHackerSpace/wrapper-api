@@ -1446,6 +1446,10 @@ paths:
                 model:
                   type: string
                   default: "@cf/meta/llama-2-7b-chat-int8"
+                  description: >
+                    Modelos do Workers AI (`@cf/...`) ou, via Cloudflare AI Gateway (ADR 0029),
+                    `openrouter/z-ai/glm-5.3:free` e `openrouter/nvidia/nemotron-3.5-super-vl:free`.
+                    Qualquer outro id `openrouter/*` retorna 400.
                 temperature:
                   type: number
                   default: 0.7
