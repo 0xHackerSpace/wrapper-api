@@ -183,6 +183,15 @@ Authorization: Bearer {{jwtToken}}
 ### List available models (public, no auth required)
 GET {{baseUrlAI}}/v1/models
 
+### Generative UI: streams OpenUI Lang as plain text (requires ai:generate, Admin only, ADR 0030)
+POST {{baseUrlAI}}/v1/generative-ui
+Content-Type: application/json
+Authorization: Bearer {{jwtToken}}
+
+{
+  "prompt": "Painel de vendas por região com gráfico e tabela"
+}
+
 ### Chat completion with a free OpenRouter model (via AI Gateway, ADR 0029; other openrouter/* ids return 400)
 POST {{baseUrlAI}}/v1/chat/completions
 Content-Type: application/json

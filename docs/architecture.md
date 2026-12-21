@@ -108,6 +108,8 @@ Conforme [ADR 0029](decisions/0029-openrouter-ai-gateway-models.md), ids `openro
 
 Permite integração fácil com SDKs OpenAI e ferramentas existentes sem dependências externas.
 
+**Generative UI** ([ADR 0030](decisions/0030-generative-ui-endpoint.md)): `POST /v1/generative-ui` recebe `{ "prompt": string }` (até 4000 caracteres) e devolve OpenUI Lang como `text/plain` em stream, sem SSE. Exige a permission `ai:generate` (só Admin, migration `0030_seed_ai_generate_permission.sql`). O modelo vem da variável `GENERATIVE_UI_MODEL` do tfvars.
+
 ### Sessões de chat
 
 Conforme [ADR 0019](decisions/0019-ai-worker-chat-sessions.md) e [ADR 0020](decisions/0020-chat-session-sharing-and-pagination.md), o `ai-worker` também mantém sessões de chat persistidas em D1 dedicado (`dev-chat`, binding `CHAT_DB`), separado do fluxo stateless de `/v1/chat/completions`:
