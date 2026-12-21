@@ -87,7 +87,7 @@ Dois schemas reutilizáveis em `components/schemas` (`AuthErrorResponse`, `Error
 | `api` | `/health`, `/`, `/protected`, `/profile`, `/ingredients` (CRUD), `/ingredients/:id/recommendations` | — |
 | `ai` | `/health`, `/`, `/v1`, `/v1/models`, `/v1/chat/completions`, `/v1/sessions*` (CRUD + mensagens + paginação + colaboradores), `stream: true` em dois endpoints | RPC `chat()` fora de escopo. |
 | `graph` | `/health`, `/`, `/v1`, `/v1/graphs` (create/list), `/v1/graphs/:graphId/nodes*`, `/edges`, `/neighbors`, `/relations`, `/paths`, `/access*` | RPC (7 métodos) fora de escopo. |
-| `rag` | `/health`, `/ingest`, `/query` | Auth própria (`authorize()`), pula JWT se `JWT_SECRET` ausente (dev fallback). RPC `query()` fora de escopo. |
+| `rag` | `/health`, `/ingest`, `/query` | Auth própria (`authorize()`), falha fechado (`500`) se `JWT_SECRET` ausente. RPC `query()` fora de escopo. |
 | `graphrag` | `/health`, `/v1/graphrag/query` | Não é `WorkerEntrypoint` — não expõe RPC pra ninguém. |
 
 Total aproximado: ~40 operações HTTP documentáveis, distribuídas conforme a tabela.

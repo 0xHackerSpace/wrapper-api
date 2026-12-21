@@ -3243,9 +3243,7 @@ paths:
       operationId: postIngest
       summary: Ingesta um documento de texto (chunking + embeddings + R2 + Vectorize)
       description: |
-        Requer JWT + permission `rag:ingest` -- exceto quando `JWT_SECRET` nao esta
-        configurado no worker (fallback usado em dev), caso em que a autenticacao e
-        pulada. `text` e obrigatorio, maximo de 512KB. Dispara, em segundo plano
+        Requer JWT + permission `rag:ingest`. `text` e obrigatorio, maximo de 512KB. Dispara, em segundo plano
         (`ctx.waitUntil`), extracao de entidades e sincronizacao com o graph-worker
         (grafo `graphId`, default `"rag-documents"`) -- best effort, nao bloqueia a resposta.
       tags: [rag]
@@ -3335,8 +3333,7 @@ paths:
       operationId: postQuery
       summary: Busca semantica + geracao de resposta (RAG)
       description: |
-        Requer JWT + permission `rag:query` -- exceto quando `JWT_SECRET` nao esta
-        configurado no worker (fallback usado em dev). `question` e obrigatorio,
+        Requer JWT + permission `rag:query`. `question` e obrigatorio,
         maximo de 2000 caracteres.
       tags: [rag]
       security:
