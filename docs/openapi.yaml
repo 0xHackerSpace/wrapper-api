@@ -1484,6 +1484,18 @@ paths:
           description: Token ausente ou invalido
         "403":
           description: Sem a permission `ai:generate`
+        "429":
+          description: Limite do provedor (OpenRouter) atingido; repassa `Retry-After` quando informado. Tipo `rate_limit_error`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Falha do provedor (OpenRouter) ou resposta vazia. Tipo `upstream_error`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "500":
           description: Falha do modelo antes do inicio do stream
   /v1/chat/completions:
@@ -1607,6 +1619,18 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "403":
           description: Token valido mas sem a permission `ai:chat`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Limite do provedor (OpenRouter) atingido; repassa `Retry-After` quando informado. Tipo `rate_limit_error`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Falha do provedor (OpenRouter) ou resposta vazia. Tipo `upstream_error`.
           content:
             application/json:
               schema:

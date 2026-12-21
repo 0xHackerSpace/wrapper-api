@@ -19,6 +19,16 @@ export class ConflictError extends Error {}
 // without a circular import with ai.mjs.
 export class ValidationError extends Error {}
 
+// A failure reported by the model provider (OpenRouter), relayed with its own
+// status: 429 stays 429 (with Retry-After), anything else becomes 502.
+export class UpstreamError extends Error {
+  constructor(status, message, retryAfter = null) {
+    super(message);
+    this.status = status;
+    this.retryAfter = retryAfter;
+  }
+}
+
 export async function extractToken(request) {
   const authHeader = request.headers.get("authorization");
 

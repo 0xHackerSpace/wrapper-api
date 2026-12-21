@@ -22,7 +22,7 @@ O `ai-worker` passa a aceitar dois modelos gratuitos do OpenRouter, chamados pel
 
 - Nenhum recurso Terraform novo; o gateway e a chave dependem de setup manual por ambiente.
 - **Não verificado**: nenhuma chamada real pelo gateway foi feita; só há testes com mocks (`tests/ai-worker.test.mjs`).
-- Modelos gratuitos podem retornar `429` ou sair do catálogo do OpenRouter. Erros do upstream viram `500` com o status original na mensagem.
+- Modelos gratuitos podem retornar `429` ou sair do catálogo do OpenRouter. Um `429` do upstream chega ao cliente como `429` (`rate_limit_error`, com `Retry-After` quando informado); as demais falhas do provedor viram `502` (`upstream_error`), com o status original na mensagem.
 - Agent ou sessão antigos com modelo não permitido falham com `400` só depois de a mensagem do usuário ser salva.
 - Com tools, o replay do stream e a última chamada forçada enviam o histórico de tools sem o campo `tools`, e o OpenRouter pode recusar.
 - O header de logs controla só o gateway; o que o OpenRouter e o provider do modelo retêm está fora do nosso controle.

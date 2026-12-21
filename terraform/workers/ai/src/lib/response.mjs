@@ -38,3 +38,10 @@ export function conflict(message) {
 export function internalError(message) {
   return error(message, 500);
 }
+
+export function upstreamError(err) {
+  const type = err.status === 429 ? "rate_limit_error" : "upstream_error";
+  const response = json({ error: { message: err.message, type } }, err.status);
+  if (err.retryAfter) response.headers.set("Retry-After", err.retryAfter);
+  return response;
+}

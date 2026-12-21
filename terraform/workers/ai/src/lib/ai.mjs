@@ -1,4 +1,4 @@
-import { ValidationError } from "./auth.mjs";
+import { UpstreamError, ValidationError } from "./auth.mjs";
 import { OPENROUTER_MODELS, assertSupportedModel, runModel } from "./openrouter.mjs";
 
 export { ValidationError };
@@ -65,7 +65,7 @@ export async function chatCompletion(ai, messages, options = {}) {
       },
     };
   } catch (error) {
-    if (error instanceof ValidationError) throw error;
+    if (error instanceof ValidationError || error instanceof UpstreamError) throw error;
     throw new Error(`AI model error: ${error.message}`);
   }
 }
@@ -169,7 +169,7 @@ export async function chatCompletionStream(ai, messages, options = {}) {
       stream: true,
     });
   } catch (error) {
-    if (error instanceof ValidationError) throw error;
+    if (error instanceof ValidationError || error instanceof UpstreamError) throw error;
     throw new Error(`AI model error: ${error.message}`);
   }
 
@@ -218,7 +218,7 @@ export async function chatCompletionWithTools(ai, messages, options = {}) {
       },
     };
   } catch (error) {
-    if (error instanceof ValidationError) throw error;
+    if (error instanceof ValidationError || error instanceof UpstreamError) throw error;
     throw new Error(`AI model error: ${error.message}`);
   }
 }
