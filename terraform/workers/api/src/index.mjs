@@ -2,6 +2,7 @@ import { json, CORS_HEADERS } from "./lib/response.mjs";
 import { requirePermission, AuthError } from "./lib/auth.mjs";
 import {
   getAllIngredients,
+  getEnabledIngredientNames,
   getIngredientById,
   getIngredientBySlug,
   createIngredient,
@@ -32,6 +33,8 @@ export default {
       if (pathname === "/") return handleInfo(env);
       if (pathname === "/protected" && request.method === "GET") return await handleProtected(request, env);
       if (pathname === "/profile" && request.method === "GET") return await handleProfile(request, env);
+
+      if (pathname === "/feature-flags" && request.method === "GET") return await handleGetFeatureFlags(env);
 
       const recommendationsMatch = pathname.match(/^\/ingredients\/([^/]+)\/recommendations$/);
       if (recommendationsMatch && request.method === "GET") {
@@ -78,6 +81,7 @@ function handleInfo(env) {
       info: "GET /",
       protected: "GET /protected (requires auth)",
       profile: "GET /profile (requires auth)",
+      featureFlags: "GET /feature-flags",
       recommendations: "GET /ingredients/:id/recommendations?relation=&indirect=&maxDepth= (requires auth, ingredient:read)",
     },
     authentication: {
@@ -137,6 +141,21 @@ async function handleGetAllIngredients(request, env) {
   } catch (error) {
     console.error("Get ingredients error:", error);
     return json({ error: error.message }, 500);
+  }
+}
+
+// Public: the frontend needs it before login. Expose names only.
+async function handleGetFeatureFlags(env) {
+  if (!env.INGREDIENTS_DB) {
+    return json({ error: "Ingredients database not configured" }, 500);
+  }
+
+  try {
+    const ingredients = await getEnabledIngredientNames(env.INGREDIENTS_DB);
+    return json({ ingredients });
+  } catch (error) {
+    console.error("Get feature flags error:", error);
+    return json({ error: "Internal Server Error" }, 500);
   }
 }
 
