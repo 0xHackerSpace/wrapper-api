@@ -115,6 +115,10 @@ Authorization: Bearer {{jwtToken}}
 DELETE {{baseUrlApi}}/ingredients/1a2b3c4d-5e6f-7g8h-9i0j-1k2l3m4n5o6p
 Authorization: Bearer {{jwtToken}}
 
+### List enabled ingredient names (feature flags)
+GET {{baseUrlApi}}/feature-flags
+Authorization: Bearer {{jwtToken}}
+
 ### Get direct recommendations for an ingredient (graph neighbors, e.g. "pairs_well_with")
 GET {{baseUrlApi}}/ingredients/1a2b3c4d-5e6f-7g8h-9i0j-1k2l3m4n5o6p/recommendations
 Authorization: Bearer {{jwtToken}}

@@ -15,6 +15,18 @@ export async function getAllIngredients(db) {
   return (results.results || []).map(toIngredient);
 }
 
+export async function getEnabledIngredientNames(db) {
+  if (!db) {
+    throw new Error("Database not configured");
+  }
+
+  const results = await db
+    .prepare("SELECT nome FROM ingredients WHERE is_enabled = 1 ORDER BY nome")
+    .all();
+
+  return (results.results || []).map((row) => ({ name: row.nome }));
+}
+
 export async function getIngredientById(db, id) {
   if (!db) {
     throw new Error("Database not configured");

@@ -734,6 +734,7 @@ paths:
                       info: "GET /"
                       protected: "GET /protected (requires auth)"
                       profile: "GET /profile (requires auth)"
+                      featureFlags: "GET /feature-flags (requires auth, ingredient:read)"
                       recommendations: "GET /ingredients/:id/recommendations?relation=&indirect=&maxDepth= (requires auth, ingredient:read)"
                     authentication:
                       type: "JWT Bearer Token"
@@ -1124,6 +1125,44 @@ paths:
                       expires_at: { type: string }
         "401":
           description: Sem token de autenticacao.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthErrorResponse"
+  /feature-flags:
+    get:
+      operationId: getFeatureFlags
+      summary: Lista os nomes dos ingredientes habilitados
+      description: Requer JWT + permission `ingredient:read`. Devolve apenas ingredientes com `is_enabled = 1`, ordenados por nome.
+      tags: [api]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Ingredientes habilitados (lista vazia se nenhum).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ingredients:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name: { type: string, example: Alho }
+              example:
+                ingredients:
+                  - name: Alho
+                  - name: Cebola
+        "401":
+          description: Sem token de autenticacao.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthErrorResponse"
+        "403":
+          description: Token valido mas sem a permission `ingredient:read`.
           content:
             application/json:
               schema:

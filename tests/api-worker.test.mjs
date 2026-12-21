@@ -17,6 +17,9 @@ function createIngredientsDB(seed = []) {
         return this;
       },
       async all() {
+        if (sql.includes("WHERE is_enabled = 1")) {
+          return { results: rows.filter((r) => r.is_enabled === 1).sort((a, b) => a.nome.localeCompare(b.nome)).map((r) => ({ nome: r.nome })) };
+        }
         if (sql.includes("ORDER BY nome")) {
           return { results: [...rows].sort((a, b) => a.nome.localeCompare(b.nome)) };
         }
@@ -381,6 +384,43 @@ test("DELETE /ingredients/:id removes the ingredient and rejects unknown id", as
 
   const missing = await del("/ingredients/1", headers);
   assert.equal(missing.status, 404);
+});
+
+test("GET /feature-flags returns only enabled ingredient names, ordered, with exactly the name field", async () => {
+  const { get } = harness({
+    INGREDIENTS_DB: createIngredientsDB([
+      { id: "1", nome: "Cebola", slug: "cebola", type: "vegetal", reference: null, url: null, permissions: null },
+      { id: "2", nome: "Alho", slug: "alho", type: "tempero", reference: null, url: null, permissions: null },
+      { id: "3", nome: "Pimenta", slug: "pimenta", type: "tempero", reference: null, url: null, permissions: null, is_enabled: 0 },
+    ]),
+  });
+
+  const { status, body } = await get("/feature-flags", await authHeader());
+
+  assert.equal(status, 200);
+  assert.deepEqual(body, { ingredients: [{ name: "Alho" }, { name: "Cebola" }] });
+});
+
+test("GET /feature-flags returns an empty list when nothing is enabled", async () => {
+  const { get } = harness({
+    INGREDIENTS_DB: createIngredientsDB([
+      { id: "1", nome: "Alho", slug: "alho", type: "tempero", reference: null, url: null, permissions: null, is_enabled: 0 },
+    ]),
+  });
+
+  const { status, body } = await get("/feature-flags", await authHeader());
+
+  assert.equal(status, 200);
+  assert.deepEqual(body, { ingredients: [] });
+});
+
+test("GET /feature-flags requires a token with ingredient:read and fails closed without the DB", async () => {
+  const { get } = harness();
+  assert.equal((await get("/feature-flags")).status, 401);
+  assert.equal((await get("/feature-flags", await authHeader({ sub: "u", permissions: ["api:access"] }))).status, 403);
+
+  const noDb = harness({ INGREDIENTS_DB: null });
+  assert.equal((await noDb.get("/feature-flags", await authHeader())).status, 500);
 });
 
 test("ingredient routes fail closed when INGREDIENTS_DB is not configured", async () => {
