@@ -9,6 +9,7 @@ import {
   ValidationError,
 } from "./lib/ai.mjs";
 import { assertSupportedModel } from "./lib/openrouter.mjs";
+import { validateGenerativeUiRequest, generateUiStream } from "./lib/generative-ui.mjs";
 import { runToolCallingLoop } from "./lib/agent-turn.mjs";
 import { requirePermission, AuthError } from "./lib/auth.mjs";
 import {
@@ -73,6 +74,10 @@ export default class extends WorkerEntrypoint {
 
       if (pathname === "/v1/models" && request.method === "GET") {
         return handleListModels();
+      }
+
+      if (pathname === "/v1/generative-ui" && request.method === "POST") {
+        return await handleGenerativeUi(request, this.env);
       }
 
       if (pathname === "/v1/chat/completions" && request.method === "POST") {
@@ -275,6 +280,22 @@ async function handleChatCompletion(request, env) {
     }
     return internalError(error.message);
   }
+}
+
+async function handleGenerativeUi(request, env) {
+  await requirePermission(request, env, "ai:generate");
+
+  if (!env.AI || !env.GENERATIVE_UI_MODEL) {
+    return internalError("Generative UI not configured");
+  }
+
+  const prompt = validateGenerativeUiRequest(await request.json().catch(() => null));
+  const stream = await generateUiStream(env.AI, prompt, env.GENERATIVE_UI_MODEL);
+
+  return new Response(stream, {
+    status: 200,
+    headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache", ...CORS_HEADERS },
+  });
 }
 
 // Setup (ai.run() itself failing, e.g. binding down) throws before this
