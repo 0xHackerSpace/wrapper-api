@@ -3410,11 +3410,27 @@ test("an agent row that already holds a disallowed OpenRouter model never reache
   assert.equal(ai.gatewayCalls.length + ai.runCalls.length, 0);
 });
 
-test("OpenRouter errors and empty answers surface as clear JSON errors", async () => {
-  const rateLimited = () => Response.json({ error: { code: 429, message: "Rate limit exceeded" } }, { status: 429 });
+test("OpenRouter 429 is relayed as 429 rate_limit_error with Retry-After", async () => {
+  for (const stream of [false, true]) {
+    const reply = Response.json({ error: { code: 429, message: "Rate limit exceeded" } }, { status: 429, headers: { "Retry-After": "30" } });
+    const { worker } = harness({ AI: createGatewayAI(reply) });
+    const response = await worker.fetch(
+      new Request("https://ai.test/v1/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(await authHeader()) },
+        body: JSON.stringify({ model: GLM, stream, messages: [{ role: "user", content: "hi" }] }),
+      })
+    );
+    assert.equal(response.status, 429);
+    assert.equal(response.headers.get("retry-after"), "30");
+    const body = await response.json();
+    assert.equal(body.error.type, "rate_limit_error");
+    assert.match(body.error.message, /429.*Rate limit exceeded/);
+  }
+});
+
+test("other OpenRouter failures and empty answers surface as 502 upstream_error", async () => {
   const cases = [
-    [rateLimited(), false, /429.*Rate limit exceeded/],
-    [rateLimited(), true, /429.*Rate limit exceeded/],
     [Response.json({ error: { code: 502, message: "Provider returned error" } }), false, /502.*Provider returned error/],
     [Response.json({ success: false, error: [{ code: 2001, message: "Please configure AI Gateway" }] }, { status: 400 }), false, /400.*Please configure AI Gateway/],
     [new Response("<html>", { status: 503 }), false, /503/],
@@ -3428,7 +3444,8 @@ test("OpenRouter errors and empty answers surface as clear JSON errors", async (
       { model: GLM, stream, messages: [{ role: "user", content: "hi" }] },
       await authHeader()
     );
-    assert.equal(status, 500);
+    assert.equal(status, 502);
+    assert.equal(body.error.type, "upstream_error");
     assert.match(body.error.message, expected);
   }
 });
@@ -3559,11 +3576,11 @@ test("POST /v1/generative-ui rejects a missing, blank or too long prompt and inv
   assert.equal(ai.gatewayCalls.length, 0);
 });
 
-test("POST /v1/generative-ui: upstream failure is a 500 before the stream and aborts it afterwards", async () => {
+test("POST /v1/generative-ui: upstream 429 is relayed before the stream and aborts it afterwards", async () => {
   const headers = await generateHeader();
   const before = createGatewayAI(Response.json({ error: { message: "rate limited" } }, { status: 429 }));
   const failed = await generateUi(before, { prompt: "x" }, { headers });
-  assert.equal(failed.status, 500);
+  assert.equal(failed.status, 429);
   assert.match((await failed.json()).error.message, /429.*rate limited/);
 
   const during = createGatewayAI(openAiStreamReply({ choices: [{ delta: { content: "root" } }] }, { error: { message: "boom" } }));

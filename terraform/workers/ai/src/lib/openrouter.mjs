@@ -3,7 +3,7 @@
 // gateway itself, so this worker holds no secret for it and must not send an
 // Authorization header. runModel() returns the same shapes as ai.run(), so
 // lib/ai.mjs doesn't need to know which provider answered.
-import { ValidationError } from "./auth.mjs";
+import { UpstreamError, ValidationError } from "./auth.mjs";
 
 const GATEWAY_ID = "default";
 const MODEL_PREFIX = "openrouter/";
@@ -109,7 +109,8 @@ async function runOpenRouter(ai, model, input) {
     // AI Gateway's own errors come as an array, OpenRouter's as an object.
     const error = Array.isArray(body?.error) ? body.error[0] : body?.error;
     const status = response.ok ? (error?.code ?? response.status) : response.status;
-    throw new Error(`OpenRouter request failed (${status}): ${error?.message || "no error message in the response"}`);
+    const message = `OpenRouter request failed (${status}): ${error?.message || "no error message in the response"}`;
+    throw new UpstreamError(status === 429 ? 429 : 502, message, response.headers.get("retry-after"));
   }
 
   const choice = body.choices?.[0];
@@ -119,7 +120,7 @@ async function runOpenRouter(ai, model, input) {
   const toolCalls = input.tools ? choice?.message?.tool_calls : null;
 
   if (!content && !toolCalls?.length) {
-    throw new Error(`OpenRouter returned an empty response (finish_reason: ${choice?.finish_reason ?? "unknown"})`);
+    throw new UpstreamError(502, `OpenRouter returned an empty response (finish_reason: ${choice?.finish_reason ?? "unknown"})`);
   }
 
   return {

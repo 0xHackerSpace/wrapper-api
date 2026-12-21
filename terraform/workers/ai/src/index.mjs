@@ -1,5 +1,5 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { json, badRequest, notFound, internalError, conflict, CORS_HEADERS } from "./lib/response.mjs";
+import { json, badRequest, notFound, internalError, conflict, upstreamError, CORS_HEADERS } from "./lib/response.mjs";
 import {
   chatCompletion,
   chatCompletionStream,
@@ -11,7 +11,7 @@ import {
 import { assertSupportedModel } from "./lib/openrouter.mjs";
 import { validateGenerativeUiRequest, generateUiStream } from "./lib/generative-ui.mjs";
 import { runToolCallingLoop } from "./lib/agent-turn.mjs";
-import { requirePermission, AuthError } from "./lib/auth.mjs";
+import { requirePermission, AuthError, UpstreamError } from "./lib/auth.mjs";
 import {
   createSession,
   listSessionsForUser,
@@ -174,6 +174,9 @@ export default class extends WorkerEntrypoint {
       if (error instanceof ValidationError) {
         return badRequest(error.message);
       }
+      if (error instanceof UpstreamError) {
+        return upstreamError(error);
+      }
       console.error("Error:", error);
       return internalError(error.message);
     }
@@ -277,6 +280,9 @@ async function handleChatCompletion(request, env) {
   } catch (error) {
     if (error instanceof ValidationError) {
       return badRequest(error.message);
+    }
+    if (error instanceof UpstreamError) {
+      return upstreamError(error);
     }
     return internalError(error.message);
   }
