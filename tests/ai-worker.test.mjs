@@ -3517,8 +3517,8 @@ test("a Workers AI model still goes to ai.run() and never to the gateway", async
 
 // --- POST /v1/generative-ui ---
 
-async function generateUi(ai, body, { headers, model = NEMOTRON } = {}) {
-  const { worker } = harness({ AI: ai, GENERATIVE_UI_MODEL: model });
+async function generateUi(ai, body, { headers, model = NEMOTRON, env = {} } = {}) {
+  const { worker } = harness({ AI: ai, GENERATIVE_UI_MODEL: model, ...env });
   return worker.fetch(
     new Request("https://ai.test/v1/generative-ui", {
       method: "POST",
@@ -3528,8 +3528,21 @@ async function generateUi(ai, body, { headers, model = NEMOTRON } = {}) {
   );
 }
 
-async function generateHeader(permissions = ["ai:generate"]) {
-  return { Authorization: `Bearer ${await generateToken({ sub: "user-1", permissions }, JWT_SECRET, 3600)}` };
+async function generateHeader(permissions = ["ai:generate"], sub = "user-1") {
+  return { Authorization: `Bearer ${await generateToken({ sub, permissions }, JWT_SECRET, 3600)}` };
+}
+
+// Mimics the Workers Rate Limiting binding: limit({ key }) -> { success }.
+function createRateLimiter(limit) {
+  const counts = new Map();
+  return {
+    keys: [],
+    async limit({ key }) {
+      this.keys.push(key);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+      return { success: counts.get(key) <= limit };
+    },
+  };
 }
 
 function openAiStreamReply(...chunks) {
@@ -3586,4 +3599,34 @@ test("POST /v1/generative-ui: upstream 429 is relayed before the stream and abor
   const during = createGatewayAI(openAiStreamReply({ choices: [{ delta: { content: "root" } }] }, { error: { message: "boom" } }));
   const aborted = await generateUi(during, { prompt: "x" }, { headers });
   await assert.rejects(aborted.text(), /boom/);
+});
+
+test("POST /v1/generative-ui: per-user rate limit returns 429 rate_limit_error with Retry-After", async () => {
+  const limiter = createRateLimiter(2);
+  const env = { GENERATIVE_UI_RATE_LIMITER: limiter };
+  const reply = () => openAiStreamReply({ choices: [{ delta: { content: "root" } }] });
+  const ai = createGatewayAI(reply(), reply(), reply());
+  const headers = await generateHeader();
+
+  for (let i = 0; i < 2; i++) {
+    const ok = await generateUi(ai, { prompt: "x" }, { headers, env });
+    assert.equal(ok.status, 200);
+    await ok.text();
+  }
+
+  const limited = await generateUi(ai, { prompt: "x" }, { headers, env });
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get("retry-after"), "60");
+  assert.equal((await limited.json()).error.type, "rate_limit_error");
+  assert.equal(ai.gatewayCalls.length, 2);
+
+  // Another user has their own bucket.
+  const other = await generateUi(ai, { prompt: "x" }, { headers: await generateHeader(undefined, "user-2"), env });
+  assert.equal(other.status, 200);
+  assert.deepEqual(limiter.keys, ["user-1", "user-1", "user-1", "user-2"]);
+
+  // 401/403 never reach the limiter.
+  await generateUi(ai, { prompt: "x" }, { env });
+  await generateUi(ai, { prompt: "x" }, { headers: await generateHeader(["ai:chat"]), env });
+  assert.equal(limiter.keys.length, 4);
 });

@@ -45,3 +45,9 @@ export function upstreamError(err) {
   if (err.retryAfter) response.headers.set("Retry-After", err.retryAfter);
   return response;
 }
+
+// Our own per-user limit hit (e.g. /v1/generative-ui): same 429 shape as a
+// relayed provider 429.
+export function rateLimited(message, retryAfter) {
+  return upstreamError({ status: 429, message, retryAfter });
+}
