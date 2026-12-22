@@ -134,6 +134,17 @@ workers = {
         text = "openrouter/nvidia/nemotron-3.5-super-vl:free"
       }
     ]
+    # Per-user (JWT sub) limit on POST /v1/generative-ui: 10 requests per 60 s.
+    # Keep period in sync with GENERATIVE_UI_RATE_LIMIT_PERIOD in
+    # workers/ai/src/index.mjs (used for Retry-After).
+    rate_limit_bindings = [
+      {
+        name         = "GENERATIVE_UI_RATE_LIMITER"
+        namespace_id = "1001"
+        limit        = 10
+        period       = 60
+      }
+    ]
     service_bindings = [
       { name = "RAG_WORKER", target_rag = "rag" },
       { name = "GRAPH_WORKER", target_worker = "graph" }

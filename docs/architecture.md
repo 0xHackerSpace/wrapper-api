@@ -109,7 +109,7 @@ Conforme [ADR 0029](decisions/0029-openrouter-ai-gateway-models.md), ids `openro
 
 Permite integração fácil com SDKs OpenAI e ferramentas existentes sem dependências externas.
 
-**Generative UI** ([ADR 0030](decisions/0030-generative-ui-endpoint.md)): `POST /v1/generative-ui` recebe `{ "prompt": string }` (até 4000 caracteres) e devolve OpenUI Lang como `text/plain` em stream, sem SSE. Exige a permission `ai:generate` (só Admin, migration `0030_seed_ai_generate_permission.sql`). O modelo vem da variável `GENERATIVE_UI_MODEL` do tfvars.
+**Generative UI** ([ADR 0030](decisions/0030-generative-ui-endpoint.md)): `POST /v1/generative-ui` recebe `{ "prompt": string }` (até 4000 caracteres) e devolve OpenUI Lang como `text/plain` em stream, sem SSE. Exige a permission `ai:generate` (só Admin, migration `0030_seed_ai_generate_permission.sql`). O modelo vem da variável `GENERATIVE_UI_MODEL` do tfvars. Limite de 10 requisições por 60 s por usuário (`sub`), via binding de Rate Limiting `GENERATIVE_UI_RATE_LIMITER`; acima disso, `429` `rate_limit_error` com `Retry-After`.
 
 ### Sessões de chat
 

@@ -1,5 +1,5 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { json, badRequest, notFound, internalError, conflict, upstreamError, CORS_HEADERS } from "./lib/response.mjs";
+import { json, badRequest, notFound, internalError, conflict, upstreamError, rateLimited, CORS_HEADERS } from "./lib/response.mjs";
 import {
   chatCompletion,
   chatCompletionStream,
@@ -288,8 +288,25 @@ async function handleChatCompletion(request, env) {
   }
 }
 
+// The limit itself (10 requests per 60 s per JWT sub) lives in the
+// GENERATIVE_UI_RATE_LIMITER binding (rate_limit_bindings in
+// terraform/environments/dev/terraform.tfvars). limit() only says yes/no, so
+// Retry-After is the whole period; keep this in sync with the binding.
+const GENERATIVE_UI_RATE_LIMIT_PERIOD = 60;
+
 async function handleGenerativeUi(request, env) {
-  await requirePermission(request, env, "ai:generate");
+  const { sub } = await requirePermission(request, env, "ai:generate");
+
+  // Fails open: without the binding (not deployed yet, local tests) the
+  // endpoint keeps working unlimited instead of going down.
+  if (!env.GENERATIVE_UI_RATE_LIMITER) {
+    console.warn("GENERATIVE_UI_RATE_LIMITER binding missing: /v1/generative-ui is not rate limited");
+  } else if (!(await env.GENERATIVE_UI_RATE_LIMITER.limit({ key: String(sub) })).success) {
+    return rateLimited(
+      `Rate limit exceeded for /v1/generative-ui, retry in ${GENERATIVE_UI_RATE_LIMIT_PERIOD} seconds`,
+      String(GENERATIVE_UI_RATE_LIMIT_PERIOD)
+    );
+  }
 
   if (!env.AI || !env.GENERATIVE_UI_MODEL) {
     return internalError("Generative UI not configured");

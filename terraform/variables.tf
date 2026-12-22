@@ -118,6 +118,15 @@ variable "workers" {
       resource_key = optional(string)
     })), [])
     additional_bindings = optional(list(map(string)), [])
+    # Workers Rate Limiting bindings (type "ratelimit"). namespace_id is a
+    # positive integer, as a string, unique within the Cloudflare account.
+    # period must be 10 or 60 (seconds).
+    rate_limit_bindings = optional(list(object({
+      name         = string
+      namespace_id = string
+      limit        = number
+      period       = number
+    })), [])
     service_bindings = optional(list(object({
       name          = string
       target_worker = optional(string) # key in var.workers

@@ -1485,7 +1485,10 @@ paths:
         "403":
           description: Sem a permission `ai:generate`
         "429":
-          description: Limite do provedor (OpenRouter) atingido; repassa `Retry-After` quando informado. Tipo `rate_limit_error`.
+          description: |
+            Tipo `rate_limit_error`, em dois casos: limite por usuario atingido (10 requisicoes
+            por 60 s por `sub` do JWT, `Retry-After: 60`, ADR 0030) ou limite do provedor
+            (OpenRouter), que repassa `Retry-After` quando informado.
           content:
             application/json:
               schema:

@@ -39,6 +39,12 @@ locals {
         sb.target_rag != null ? { service = local.rag_script_names[sb.target_rag] } : {},
         sb.entrypoint != null ? { entrypoint = sb.entrypoint } : {}
       )],
+      [for rl in worker.rate_limit_bindings : {
+        name         = rl.name
+        type         = "ratelimit"
+        namespace_id = rl.namespace_id
+        simple       = { limit = rl.limit, period = rl.period }
+      }],
       local.jwt_secret_binding,
       key == "huggingface" ? local.hf_token_binding : [],
       worker.additional_bindings
