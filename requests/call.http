@@ -187,6 +187,7 @@ Authorization: Bearer {{jwtToken}}
 GET {{baseUrlAI}}/v1/models
 
 ### Generative UI: streams OpenUI Lang as plain text (requires ai:generate, Admin only, ADR 0030)
+# Catalog check of a fixed prompt set: WRAPPER_TOKEN=<this jwtToken> node scripts/eval-generative-ui.mjs (issue #30)
 POST {{baseUrlAI}}/v1/generative-ui
 Content-Type: application/json
 Authorization: Bearer {{jwtToken}}

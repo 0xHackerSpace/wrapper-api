@@ -1,0 +1,12 @@
+[
+  "Formulário de contato com nome, e-mail, site e mensagem",
+  "Formulário de cadastro de ingrediente com nome, quantidade, unidade e link do fornecedor",
+  "Formulário de login com e-mail e senha",
+  "Formulário de agendamento com nome, telefone, data e horário",
+  "Painel de vendas por região com gráfico e tabela",
+  "Tabela comparando 3 planos de assinatura com preço e limites",
+  "Card de resumo de estoque com botão para ver detalhes",
+  "Página com título, um parágrafo explicativo e um botão que abre https://example.com",
+  "Dois cards lado a lado: um com gráfico de visitas por dia e outro com formulário de feedback",
+  "Formulário de pesquisa de satisfação com nota de 1 a 10 e comentário"
+]
