@@ -3573,6 +3573,20 @@ test("POST /v1/generative-ui streams plain OpenUI Lang text from the configured 
   assert.match(query.messages[0].content, /vendas$/);
 });
 
+test("POST /v1/generative-ui sends the catalog rules (issue #30) after the generated prompt", async () => {
+  const ai = createGatewayAI(openAiStreamReply({ choices: [{ delta: { content: "root = Stack([])" } }] }));
+  const response = await generateUi(ai, { prompt: "formulário de contato" }, { headers: await generateHeader() });
+  await response.text();
+
+  const content = ai.gatewayCalls[0].data.query.messages[0].content;
+  assert.ok(content.indexOf("## Component Signatures") < content.indexOf("## Catalog Rules (STRICT)"));
+  assert.match(content, /Never invent other components/);
+  assert.match(content, /Form: exactly 2/);
+  assert.match(content, /Input `type` must be one of "text", "number", "email"/);
+  assert.match(content, /no Input type "url"/);
+  assert.match(content, /Form takes only \(name, children\)/);
+});
+
 test("POST /v1/generative-ui requires ai:generate, ai:chat is not enough", async () => {
   const ai = createGatewayAI();
   assert.equal((await generateUi(ai, { prompt: "x" })).status, 401);

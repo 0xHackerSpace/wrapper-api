@@ -2,6 +2,7 @@
 // plain text (no SSE, no JSON), the contract ingredient-generative-ui expects.
 import { ValidationError, chatCompletionStream } from "./ai.mjs";
 import { GENERATIVE_UI_SYSTEM_PROMPT } from "./generative-ui-prompt.mjs";
+import { GENERATIVE_UI_CATALOG_RULES } from "./generative-ui-rules.mjs";
 
 const MAX_PROMPT_LENGTH = 4000;
 const MAX_TOKENS = 4096;
@@ -24,7 +25,7 @@ export async function generateUiStream(ai, prompt, model) {
   const { events } = await chatCompletionStream(
     ai,
     [
-      { role: "system", content: GENERATIVE_UI_SYSTEM_PROMPT },
+      { role: "system", content: `${GENERATIVE_UI_SYSTEM_PROMPT}\n\n${GENERATIVE_UI_CATALOG_RULES}` },
       { role: "user", content: prompt },
     ],
     { model, temperature: TEMPERATURE, max_tokens: MAX_TOKENS }
