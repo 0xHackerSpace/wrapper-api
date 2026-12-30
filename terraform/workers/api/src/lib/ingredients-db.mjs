@@ -27,6 +27,19 @@ export async function getEnabledIngredientNames(db) {
   return (results.results || []).map((row) => ({ name: row.nome }));
 }
 
+// Enabled ingredients that are federated remotes (manifest set), for GET /remotes/manifest.
+export async function getEnabledRemoteManifests(db) {
+  if (!db) {
+    throw new Error("Database not configured");
+  }
+
+  const results = await db
+    .prepare("SELECT id, manifest, permissions FROM ingredients WHERE is_enabled = 1 AND manifest IS NOT NULL ORDER BY nome")
+    .all();
+
+  return results.results || [];
+}
+
 export async function getIngredientById(db, id) {
   if (!db) {
     throw new Error("Database not configured");

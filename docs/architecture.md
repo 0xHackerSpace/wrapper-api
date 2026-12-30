@@ -50,7 +50,7 @@ O projeto implementa autenticação JWT e controle de acesso baseado em papéis 
 Conforme [ADR 0004](decisions/0004-d1-multiple-databases.md), usamos múltiplos D1s separados por domínio:
 
 - **dev-auth**: Usuários, logs, profiles, permissões (5 migrations)
-- **dev-ingredient**: Ingredientes (3 migrations: schema `0006`, coluna `is_enabled` `0028` e seed `0027` das páginas do navbar do wrapper: `type = "page"`, e `type = "micro"` com prefixo `micro-` para os micro components federados; ordem na lista do tfvars é `0006, 0028, 0027`, ver [ADR 0028](decisions/0028-ingredients-is-enabled-migration-order.md))
+- **dev-ingredient**: Ingredientes (6 migrations: schema `0006`, coluna `is_enabled` `0028`, coluna `manifest` `0031`, seeds `0027` das páginas do navbar do wrapper (`type = "page"`, e `type = "micro"` com prefixo `micro-` para os micro components federados) e `0029` dos remotes, e `0032` com o manifest dos 4 remotes; ordem na lista do tfvars é `0006, 0028, 0031, 0027, 0029, 0032`, ver [ADR 0028](decisions/0028-ingredients-is-enabled-migration-order.md) e [ADR 0031](decisions/0031-remotes-manifest-endpoint.md))
 - **dev-graph**: Nodes e edges do grafo de conhecimento (1 migration)
 - **dev-chat**: Sessões, mensagens e ACL de acesso de chat, exclusivo do `ai-worker` (3 migrations, ver [ADR 0019](decisions/0019-ai-worker-chat-sessions.md), [ADR 0020](decisions/0020-chat-session-sharing-and-pagination.md) e [ADR 0022](decisions/0022-agent-registration.md))
 - **dev-agents**: Agents (configuração de IA reutilizável) e ACL de acesso, exclusivo do `ai-worker` (1 migration, ver [ADR 0022](decisions/0022-agent-registration.md))
@@ -68,10 +68,15 @@ POST   /ingredients                       - Criar (requer: nome, slug, type; opc
 PUT    /ingredients/:id                   - Atualizar (aceita is_enabled boolean)
 DELETE /ingredients/:id                   - Deletar
 GET    /feature-flags                     - Nomes dos ingredientes habilitados (`is_enabled = 1`), `{ "ingredients": [{ "name" }] }` (pública, sem autenticação)
+GET    /remotes/manifest                  - Manifest `{ "version": 1, "remotes": [...] }` do host do wrapper, filtrado pelas permissões do JWT (sem token: só remotes públicos; token inválido ou de refresh: 401), ver ADR 0031
 GET    /ingredients/:id/recommendations?relation=&indirect=&maxDepth= - Ingredientes relacionados via grafo de conhecimento
 ```
 
-Campos: `id` (UUID), `nome`, `slug` (UNIQUE), `type`, `reference`, `url`, `permissions`, timestamps.
+Campos: `id` (UUID), `nome`, `slug` (UNIQUE), `type`, `reference`, `url`, `permissions`, `is_enabled`, `manifest` (TEXT com o JSON de uma entrada do manifest de remotes, sem `nav.requiredPermission`; não exposto no CRUD), timestamps.
+
+### Manifest de remotes
+
+Conforme [ADR 0031](decisions/0031-remotes-manifest-endpoint.md), `GET /remotes/manifest` substitui o `remotes.manifest.json` estático do wrapper: lê os ingredientes com `is_enabled = 1` e `manifest` não nulo (ordem por `nome`), mantém os de `permissions` nula (públicos) e, com um token de acesso, os de `permissions` contida no array `permissions` do JWT, e injeta `nav.requiredPermission` a partir da coluna `permissions`. Sem header `Authorization` responde 200 só com os públicos; header mal formatado, token inválido, expirado ou de refresh (`type !== "access"`) responde 401. Headers `Cache-Control: private, no-store` e o CORS do worker (`*`). Linha com `manifest` que não é JSON válido é ignorada (log de erro), sem derrubar a resposta.
 
 ### Recomendações via grafo de conhecimento
 

@@ -1,8 +1,10 @@
 import { json, CORS_HEADERS } from "./lib/response.mjs";
-import { requirePermission, AuthError } from "./lib/auth.mjs";
+import { requirePermission, extractToken, AuthError } from "./lib/auth.mjs";
+import { verifyToken } from "./lib/jwt.mjs";
 import {
   getAllIngredients,
   getEnabledIngredientNames,
+  getEnabledRemoteManifests,
   getIngredientById,
   getIngredientBySlug,
   createIngredient,
@@ -35,6 +37,7 @@ export default {
       if (pathname === "/profile" && request.method === "GET") return await handleProfile(request, env);
 
       if (pathname === "/feature-flags" && request.method === "GET") return await handleGetFeatureFlags(env);
+      if (pathname === "/remotes/manifest" && request.method === "GET") return await handleGetRemotesManifest(request, env);
 
       const recommendationsMatch = pathname.match(/^\/ingredients\/([^/]+)\/recommendations$/);
       if (recommendationsMatch && request.method === "GET") {
@@ -82,6 +85,7 @@ function handleInfo(env) {
       protected: "GET /protected (requires auth)",
       profile: "GET /profile (requires auth)",
       featureFlags: "GET /feature-flags",
+      remotesManifest: "GET /remotes/manifest (optional auth: anonymous gets public remotes only)",
       recommendations: "GET /ingredients/:id/recommendations?relation=&indirect=&maxDepth= (requires auth, ingredient:read)",
     },
     authentication: {
@@ -157,6 +161,55 @@ async function handleGetFeatureFlags(env) {
     console.error("Get feature flags error:", error);
     return json({ error: "Internal Server Error" }, 500);
   }
+}
+
+// Module Federation manifest for the wrapper host, filtered per user.
+// No Authorization header: public remotes only (permissions NULL), like
+// /feature-flags. A header that is malformed, invalid, expired or a refresh
+// token is a 401, never a silent downgrade to anonymous.
+async function handleGetRemotesManifest(request, env) {
+  if (!env.JWT_SECRET) {
+    throw new AuthError(500, "JWT_SECRET not configured");
+  }
+
+  const token = await extractToken(request);
+  let granted = [];
+  if (token) {
+    const payload = await verifyToken(token, env.JWT_SECRET);
+    if (!payload || payload.type !== "access") {
+      throw new AuthError(401, "Invalid or expired token");
+    }
+    granted = Array.isArray(payload.permissions) ? payload.permissions : [];
+  }
+
+  if (!env.INGREDIENTS_DB) {
+    return json({ error: "Ingredients database not configured" }, 500);
+  }
+
+  let rows;
+  try {
+    rows = await getEnabledRemoteManifests(env.INGREDIENTS_DB);
+  } catch (error) {
+    console.error("Get remotes manifest error:", error);
+    return json({ error: "Internal Server Error" }, 500);
+  }
+
+  const remotes = [];
+  for (const row of rows) {
+    if (row.permissions && !granted.includes(row.permissions)) continue;
+    let remote;
+    try {
+      remote = JSON.parse(row.manifest);
+    } catch {
+      console.error(`Invalid manifest JSON for ingredient ${row.id}`);
+      continue;
+    }
+    // The permissions column is the source of truth; the host still checks nav.requiredPermission.
+    if (row.permissions) remote.nav = { ...remote.nav, requiredPermission: row.permissions };
+    remotes.push(remote);
+  }
+
+  return json({ version: 1, remotes }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 async function handleGetIngredient(request, env, ingredientId) {

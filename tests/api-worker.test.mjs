@@ -17,6 +17,9 @@ function createIngredientsDB(seed = []) {
         return this;
       },
       async all() {
+        if (sql.includes("manifest IS NOT NULL")) {
+          return { results: rows.filter((r) => r.is_enabled === 1 && r.manifest != null).sort((a, b) => a.nome.localeCompare(b.nome)).map(({ id, manifest, permissions }) => ({ id, manifest, permissions })) };
+        }
         if (sql.includes("WHERE is_enabled = 1")) {
           return { results: rows.filter((r) => r.is_enabled === 1).sort((a, b) => a.nome.localeCompare(b.nome)).map((r) => ({ nome: r.nome })) };
         }
@@ -421,6 +424,99 @@ test("GET /feature-flags hides database errors from anonymous callers", async ()
   assert.deepEqual(body, { error: "Internal Server Error" });
 
   assert.equal((await harness({ INGREDIENTS_DB: null }).get("/feature-flags")).status, 500);
+});
+
+function remoteRow(id, nome, permissions, extra = {}) {
+  const manifest = { id, name: `${id}_remote`, type: "module", entry: `https://ingredient-${id}.example/remoteEntry.js`, module: nome, nav: { title: nome, icon: "Cube", group: "labs", description: nome, aliases: [id] } };
+  return { id: `micro-${id}`, nome, slug: `micro-${id}`, type: "micro", reference: null, url: `/modules/${id}`, permissions, manifest: JSON.stringify(manifest), ...extra };
+}
+
+function remotesHarness() {
+  return harness({
+    INGREDIENTS_DB: createIngredientsDB([
+      remoteRow("chat", "Chat", "ai:chat"),
+      remoteRow("feature-flag", "Feature flags", null),
+      remoteRow("generative-ui", "Generative UI", "ai:generate"),
+      remoteRow("arfiti", "ARfiti", null, { is_enabled: 0 }),
+      { id: "page-card", nome: "Cards", slug: "page-card", type: "page", reference: null, url: "/card", permissions: null, manifest: null },
+    ]),
+  });
+}
+
+const accessHeader = (permissions) => authHeader({ sub: "user-1", username: "ianoliv", type: "access", permissions });
+
+test("GET /remotes/manifest without a token returns only public, enabled remotes", async () => {
+  const { status, headers, body } = await remotesHarness().get("/remotes/manifest");
+
+  assert.equal(status, 200);
+  assert.equal(headers.get("cache-control"), "private, no-store");
+  assert.equal(headers.get("access-control-allow-origin"), "*");
+  assert.equal(body.version, 1);
+  assert.deepEqual(body.remotes.map((r) => r.id), ["feature-flag"]);
+  assert.equal(body.remotes[0].nav.requiredPermission, undefined);
+  assert.equal(body.remotes[0].entry, "https://ingredient-feature-flag.example/remoteEntry.js");
+});
+
+test("GET /remotes/manifest with a token lacking permissions returns only public remotes", async () => {
+  const { status, body } = await remotesHarness().get("/remotes/manifest", await accessHeader([]));
+
+  assert.equal(status, 200);
+  assert.deepEqual(body.remotes.map((r) => r.id), ["feature-flag"]);
+});
+
+test("GET /remotes/manifest with ai:chat adds the chat remote with nav.requiredPermission from the permissions column", async () => {
+  const { status, headers, body } = await remotesHarness().get("/remotes/manifest", await accessHeader(["ai:chat"]));
+
+  assert.equal(status, 200);
+  assert.equal(headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(body.remotes.map((r) => r.id), ["chat", "feature-flag"]);
+  const chat = body.remotes[0];
+  assert.deepEqual(chat, {
+    id: "chat",
+    name: "chat_remote",
+    type: "module",
+    entry: "https://ingredient-chat.example/remoteEntry.js",
+    module: "Chat",
+    nav: { title: "Chat", icon: "Cube", group: "labs", description: "Chat", aliases: ["chat"], requiredPermission: "ai:chat" },
+  });
+});
+
+test("GET /remotes/manifest hides disabled remotes even from users holding every permission", async () => {
+  const { body } = await remotesHarness().get("/remotes/manifest", await accessHeader(["ai:chat", "ai:generate"]));
+
+  assert.deepEqual(body.remotes.map((r) => r.id), ["chat", "feature-flag", "generative-ui"]);
+});
+
+test("GET /remotes/manifest rejects invalid, malformed and refresh tokens with 401", async () => {
+  const { get } = remotesHarness();
+
+  assert.equal((await get("/remotes/manifest", { authorization: "Bearer invalid" })).status, 401);
+  assert.equal((await get("/remotes/manifest", { authorization: "Basic abc" })).status, 401);
+
+  const otherSecret = await generateToken({ sub: "user-1", type: "access", permissions: ["ai:chat"] }, "other-secret");
+  assert.equal((await get("/remotes/manifest", { authorization: `Bearer ${otherSecret}` })).status, 401);
+
+  const refresh = await authHeader({ sub: "user-1", username: "ianoliv", type: "refresh", permissions: ["ai:chat"] });
+  const { status, body } = await get("/remotes/manifest", refresh);
+  assert.equal(status, 401);
+  assert.equal(body.remotes, undefined);
+});
+
+test("GET /remotes/manifest skips a row with invalid manifest JSON and hides database errors", async () => {
+  const { get } = harness({
+    INGREDIENTS_DB: createIngredientsDB([
+      remoteRow("feature-flag", "Feature flags", null),
+      { ...remoteRow("broken", "Broken", null), manifest: "{not json" },
+    ]),
+  });
+  const { status, body } = await get("/remotes/manifest");
+  assert.equal(status, 200);
+  assert.deepEqual(body.remotes.map((r) => r.id), ["feature-flag"]);
+
+  const broken = harness({ INGREDIENTS_DB: { prepare() { throw new Error("no such column: manifest"); } } });
+  const failed = await broken.get("/remotes/manifest");
+  assert.equal(failed.status, 500);
+  assert.deepEqual(failed.body, { error: "Internal Server Error" });
 });
 
 test("ingredient routes fail closed when INGREDIENTS_DB is not configured", async () => {

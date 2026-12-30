@@ -735,6 +735,7 @@ paths:
                       protected: "GET /protected (requires auth)"
                       profile: "GET /profile (requires auth)"
                       featureFlags: "GET /feature-flags"
+                      remotesManifest: "GET /remotes/manifest (optional auth: anonymous gets public remotes only)"
                       recommendations: "GET /ingredients/:id/recommendations?relation=&indirect=&maxDepth= (requires auth, ingredient:read)"
                     authentication:
                       type: "JWT Bearer Token"
@@ -1154,6 +1155,77 @@ paths:
                 ingredients:
                   - name: Alho
                   - name: Cebola
+  /remotes/manifest:
+    get:
+      operationId: getRemotesManifest
+      summary: Manifest dos remotes federados disponiveis para o usuario
+      description: >-
+        Monta o `remotes.manifest.json` do host do wrapper a partir de `ingredients`
+        (`is_enabled = 1` e `manifest` nao nulo), ordenado por nome. Sem header
+        `Authorization`, devolve so os remotes publicos (`permissions` nula). Com um
+        token de acesso valido, inclui tambem os remotes cuja `permissions` esta nas
+        permissoes do JWT. `nav.requiredPermission` vem da coluna `permissions`.
+        Token invalido, expirado, mal formatado ou de refresh: 401. Resposta com
+        `Cache-Control: private, no-store`. Ver ADR 0031.
+      tags: [api]
+      security:
+        - {}
+        - bearerAuth: []
+      responses:
+        "200":
+          description: "Manifest no formato `version: 1` consumido pelo host."
+          headers:
+            Cache-Control:
+              schema: { type: string, example: "private, no-store" }
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  version: { type: integer, example: 1 }
+                  remotes:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, example: chat }
+                        name: { type: string, example: chat_remote }
+                        type: { type: string, example: module }
+                        entry: { type: string, example: "https://ingredient-chat.0xhackerspace.workers.dev/remoteEntry.js" }
+                        module: { type: string, example: Chat }
+                        nav:
+                          type: object
+                          additionalProperties: true
+                          properties:
+                            title: { type: string }
+                            icon: { type: string }
+                            group: { type: string }
+                            description: { type: string }
+                            aliases: { type: array, items: { type: string } }
+                            requiredPermission: { type: string }
+              example:
+                version: 1
+                remotes:
+                  - id: chat
+                    name: chat_remote
+                    type: module
+                    entry: "https://ingredient-chat.0xhackerspace.workers.dev/remoteEntry.js"
+                    module: Chat
+                    nav:
+                      title: Chat
+                      icon: ChatTeardropDots
+                      group: modules
+                      description: Conversations
+                      aliases: [messages, talk, dm]
+                      requiredPermission: "ai:chat"
+        "401":
+          description: Token invalido, expirado, mal formatado ou de refresh.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthErrorResponse"
+        "500":
+          description: Banco de ingredientes indisponivel.
   /ingredients:
     get:
       operationId: getIngredients
