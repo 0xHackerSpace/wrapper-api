@@ -38,8 +38,11 @@ d1_databases = {
       # 0029): the d1 module loop exits with the last file's status, so an
       # idempotent seed must stay last. See the 0028 header.
       "migrations/0028_add_ingredients_is_enabled.sql",
+      # 0031 (ALTER, not idempotent) too; 0032 fills rows seeded by 0027/0029.
+      "migrations/0031_add_ingredients_manifest.sql",
       "migrations/0027_seed_wrapper_nav_pages.sql",
-      "migrations/0029_seed_remote_ingredients.sql"
+      "migrations/0029_seed_remote_ingredients.sql",
+      "migrations/0032_seed_ingredients_manifest.sql"
     ]
   }
   graph = {

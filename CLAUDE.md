@@ -196,6 +196,7 @@ Decisões arquiteturais documentadas em `docs/decisions/`:
 - **0028**: Coluna `is_enabled` em `ingredients` (migration `0028` não idempotente) e ordem `0006, 0028, 0027` na lista de migrations do tfvars por causa do re-run completo do módulo d1
 - **0029**: Modelos gratuitos do OpenRouter no `ai-worker` via Cloudflare AI Gateway (allowlist de 2 modelos `:free`, `400` para os demais, chave BYOK no gateway, logs só com metadados, gateway `default` configurado manualmente fora do Terraform)
 - **0030**: `POST /v1/generative-ui` no `ai-worker` (OpenUI Lang em `text/plain` com stream, permission `ai:generate` só para Admin, modelo na variável `GENERATIVE_UI_MODEL`, system prompt gerado a partir do catálogo do `ingredient-generative-ui`)
+- **0031**: `GET /remotes/manifest` no `api-worker` (manifest de remotes federados montado de `ingredients.manifest`, filtrado pelas permissões do JWT; anônimo vê só os públicos; refresh/inválido 401; `Cache-Control: private, no-store`; migrations `0031` ALTER e `0032` seed idempotente)
 
 Ler antes de propor mudanças significativas em arquitetura.
 
